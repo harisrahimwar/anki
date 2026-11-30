@@ -7,6 +7,7 @@ type QuizQuestion = {
   options: string[];
   answerIndex: number;
   funFact: string;
+  category?: string;
 };
 
 // Sample questions for testing — nothing is stored yet
@@ -16,24 +17,28 @@ const QUESTIONS: QuizQuestion[] = [
     options: ["Earth", "Saturn", "Jupiter", "Neptune"],
     answerIndex: 2,
     funFact: "Jupiter is so big that all the other planets could fit inside it.",
+    category: "Science",
   },
   {
     question: "How many continents are there on Earth?",
     options: ["5", "6", "7", "8"],
     answerIndex: 2,
     funFact: "Asia is the largest continent, covering about 30% of Earth's land.",
+    category: "Geography",
   },
   {
     question: "Which gas do plants absorb from the air?",
     options: ["Oxygen", "Carbon dioxide", "Nitrogen", "Helium"],
     answerIndex: 1,
     funFact: "Plants use sunlight to turn carbon dioxide and water into sugar.",
+    category: "Science",
   },
   {
     question: "What is the capital city of Australia?",
     options: ["Sydney", "Melbourne", "Perth", "Canberra"],
     answerIndex: 3,
     funFact: "Canberra was purpose-built as a compromise between Sydney and Melbourne.",
+    category: "Travel",
   },
   {
     question: "Who painted the Mona Lisa?",
@@ -50,15 +55,38 @@ const QUESTIONS: QuizQuestion[] = [
 
 const LETTERS = ["A", "B", "C", "D"];
 
+// Fisher–Yates shuffle (returns a new array)
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+// New random question order, with each question's options shuffled too
+function buildRound(): QuizQuestion[] {
+  return shuffle(QUESTIONS).map((q) => {
+    const order = shuffle(q.options.map((_, i) => i));
+    return {
+      ...q,
+      options: order.map((i) => q.options[i]),
+      answerIndex: order.indexOf(q.answerIndex),
+    };
+  });
+}
+
 function Quiz() {
+  const [questions, setQuestions] = useState(buildRound);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
 
-  const current = QUESTIONS[index];
+  const current = questions[index];
   const isAnswered = selected !== null;
-  const isLast = index === QUESTIONS.length - 1;
+  const isLast = index === questions.length - 1;
   const answeredCount = index + (isAnswered ? 1 : 0);
 
   function choose(optionIndex: number) {
@@ -77,6 +105,7 @@ function Quiz() {
   }
 
   function playAgain() {
+    setQuestions(buildRound());
     setIndex(0);
     setSelected(null);
     setScore(0);
@@ -147,7 +176,7 @@ function Quiz() {
                       : "is-dimmed";
                 return (
                   <button
-                    key={option}
+                    key={`${index}-${option}`}
                     className={`quiz-option ${state}`}
                     type="button"
                     onClick={() => choose(optionIndex)}
@@ -174,7 +203,7 @@ function Quiz() {
                 <span className="quiz-feedback__head">
                   {selected === current.answerIndex ? "Correct!" : "Not quite"}
                 </span>
-                <p>{current.funFact}</p>
+                <p>{current.category}: {current.funFact}</p>
               </div>
             )}
 
