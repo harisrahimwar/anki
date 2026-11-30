@@ -50,6 +50,7 @@ const QUESTIONS: QuizQuestion[] = [
     ],
     answerIndex: 0,
     funFact: "The Mona Lisa has its own room and bulletproof glass at the Louvre.",
+    category: "Art",
   },
 ];
 
