@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Outlet, useOutletContext } from "react-router";
+import { Link, Outlet, useNavigate, useOutletContext } from "react-router";
 import { FLASHCARD_COUNTRIES, type Flashcard, type NewFlashcard } from "./Admin";
 import Start from "./Start";
 import { getSupabaseClient } from "./lib/supabase";
@@ -35,6 +35,7 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasStarted, setHasStarted] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let isMounted = true;
@@ -89,7 +90,15 @@ function App() {
   }
 
   if (!hasStarted) {
-    return <Start onStart={() => setHasStarted(true)} />;
+    return (
+      <Start
+        onStart={() => setHasStarted(true)}
+        onQuiz={() => {
+          setHasStarted(true);
+          navigate("/quiz");
+        }}
+      />
+    );
   }
 
   return (
@@ -191,9 +200,14 @@ export function Home() {
     <main>
       <header className="screen-header">
         <h1>Anki Flashcards</h1>
-        <Link className="header-link" to="/admin">
-          Admin
-        </Link>
+        <div className="header-links">
+          <Link className="header-link" to="/quiz">
+            Quiz
+          </Link>
+          <Link className="header-link" to="/admin">
+            Admin
+          </Link>
+        </div>
       </header>
       <div className="sheet">
       {loadError && <p role="alert">Could not load flashcards: {loadError}</p>}
