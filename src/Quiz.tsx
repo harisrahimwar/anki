@@ -1,59 +1,9 @@
-import { useState } from "react";
-import { Link } from "react-router";
-import { ChevronIcon } from "./App";
+import { useEffect, useState } from "react";
+import { Link, useOutletContext } from "react-router";
+import { ChevronIcon, type AppOutletContext } from "./App";
+import type { QuizQuestionRow } from "./lib/questions";
 
-type QuizQuestion = {
-  question: string;
-  options: string[];
-  answerIndex: number;
-  funFact: string;
-  category?: string;
-};
-
-// Sample questions for testing — nothing is stored yet
-const QUESTIONS: QuizQuestion[] = [
-  {
-    question: "What is the largest planet in our solar system?",
-    options: ["Earth", "Saturn", "Jupiter", "Neptune"],
-    answerIndex: 2,
-    funFact: "Jupiter is so big that all the other planets could fit inside it.",
-    category: "Science",
-  },
-  {
-    question: "How many continents are there on Earth?",
-    options: ["5", "6", "7", "8"],
-    answerIndex: 2,
-    funFact: "Asia is the largest continent, covering about 30% of Earth's land.",
-    category: "Geography",
-  },
-  {
-    question: "Which gas do plants absorb from the air?",
-    options: ["Oxygen", "Carbon dioxide", "Nitrogen", "Helium"],
-    answerIndex: 1,
-    funFact: "Plants use sunlight to turn carbon dioxide and water into sugar.",
-    category: "Science",
-  },
-  {
-    question: "What is the capital city of Australia?",
-    options: ["Sydney", "Melbourne", "Perth", "Canberra"],
-    answerIndex: 3,
-    funFact: "Canberra was purpose-built as a compromise between Sydney and Melbourne.",
-    category: "Travel",
-  },
-  {
-    question: "Who painted the Mona Lisa?",
-    options: [
-      "Leonardo da Vinci",
-      "Vincent van Gogh",
-      "Pablo Picasso",
-      "Michelangelo",
-    ],
-    answerIndex: 0,
-    funFact: "The Mona Lisa has its own room and bulletproof glass at the Louvre.",
-    category: "Art",
-  },
-];
-
+const QUESTIONS_PER_ROUND = 5;
 const LETTERS = ["A", "B", "C", "D"];
 
 // Fisher–Yates shuffle (returns a new array)
@@ -66,24 +16,33 @@ function shuffle<T>(items: T[]): T[] {
   return copy;
 }
 
-// New random question order, with each question's options shuffled too
-function buildRound(): QuizQuestion[] {
-  return shuffle(QUESTIONS).map((q) => {
-    const order = shuffle(q.options.map((_, i) => i));
-    return {
-      ...q,
-      options: order.map((i) => q.options[i]),
-      answerIndex: order.indexOf(q.answerIndex),
-    };
-  });
+// Picks 5 random questions from the pool, with each question's options shuffled too
+function buildRound(pool: QuizQuestionRow[]): QuizQuestionRow[] {
+  return shuffle(pool)
+    .slice(0, QUESTIONS_PER_ROUND)
+    .map((q) => {
+      const order = shuffle(q.options.map((_, i) => i));
+      return {
+        ...q,
+        options: order.map((i) => q.options[i]),
+        answerIndex: order.indexOf(q.answerIndex),
+      };
+    });
 }
 
 function Quiz() {
-  const [questions, setQuestions] = useState(buildRound);
+  const { questions: pool, isLoading, loadError } =
+    useOutletContext<AppOutletContext>();
+  const [questions, setQuestions] = useState<QuizQuestionRow[]>([]);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
+
+  // Build the first round once the questions have loaded from Supabase
+  useEffect(() => {
+    if (questions.length === 0 && pool.length > 0) setQuestions(buildRound(pool));
+  }, [pool, questions.length]);
 
   const current = questions[index];
   const isAnswered = selected !== null;
@@ -106,7 +65,7 @@ function Quiz() {
   }
 
   function playAgain() {
-    setQuestions(buildRound());
+    setQuestions(buildRound(pool));
     setIndex(0);
     setSelected(null);
     setScore(0);
@@ -116,33 +75,36 @@ function Quiz() {
   return (
     <main>
       <header className="screen-header quiz-header">
-        <Link className="icon-btn" to="/" aria-label="Back to flashcards">
-          <ChevronIcon direction="left" />
-        </Link>
         <div className="quiz-header__title">
           <span className="quiz-header__eyebrow">QUIZ</span>
           <h1>General Trivia</h1>
         </div>
+        <Link className="header-link quiz-header__link" to="/admin">
+          Admin
+        </Link>
       </header>
 
       <div className="sheet">
-        {isFinished ? (
+        {loadError ? (
+          <p role="alert">Could not load questions: {loadError}</p>
+        ) : isLoading || (!current && pool.length > 0) ? (
+          <p>Loading questions...</p>
+        ) : !current ? (
+          <p>No questions have been added yet.</p>
+        ) : isFinished ? (
           <section className="quiz-result" aria-live="polite">
             <div className="quiz-result__score" aria-hidden="true">
               <span>{score}</span>
-              <span className="quiz-result__total">/{QUESTIONS.length}</span>
+              <span className="quiz-result__total">/{questions.length}</span>
             </div>
-            <h2 className="quiz-result__title">{resultTitle(score)}</h2>
+            <h2 className="quiz-result__title">{resultTitle(score, questions.length)}</h2>
             <p className="quiz-result__body">
-              You got {score} of {QUESTIONS.length} questions right.
+              You got {score} of {questions.length} questions right.
             </p>
             <div className="quiz-result__actions">
               <button className="btn btn--primary" type="button" onClick={playAgain}>
                 Play again
               </button>
-              <Link className="btn btn--tertiary" to="/">
-                Back to flashcards
-              </Link>
             </div>
           </section>
         ) : (
@@ -150,14 +112,14 @@ function Quiz() {
             <div className="progress">
               <div className="progress__row">
                 <span className="progress__label" aria-live="polite">
-                  Question {index + 1} of {QUESTIONS.length}
+                  Question {index + 1} of {questions.length}
                 </span>
                 <span className="progress__score">Score {score}</span>
               </div>
               <div className="progress__track" aria-hidden="true">
                 <div
                   className="progress__fill"
-                  style={{ width: `${(answeredCount / QUESTIONS.length) * 100}%` }}
+                  style={{ width: `${(answeredCount / questions.length) * 100}%` }}
                 />
               </div>
             </div>
@@ -204,7 +166,12 @@ function Quiz() {
                 <span className="quiz-feedback__head">
                   {selected === current.answerIndex ? "Correct!" : "Not quite"}
                 </span>
-                <p>{current.category}: {current.funFact}</p>
+                <p>
+                  The answer is {current.options[current.answerIndex]}.
+                </p>
+                <p className="quiz-feedback__meta">
+                  {current.category} · {current.difficulty}
+                </p>
               </div>
             )}
 
@@ -224,10 +191,10 @@ function Quiz() {
   );
 }
 
-function resultTitle(score: number) {
-  if (score === QUESTIONS.length) return "Perfect score!";
-  if (score >= QUESTIONS.length - 1) return "So close!";
-  if (score >= Math.ceil(QUESTIONS.length / 2)) return "Nice work!";
+function resultTitle(score: number, total: number) {
+  if (score === total) return "Perfect score!";
+  if (score >= total - 1) return "So close!";
+  if (score >= Math.ceil(total / 2)) return "Nice work!";
   return "Good try!";
 }
 

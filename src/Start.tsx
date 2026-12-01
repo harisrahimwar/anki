@@ -5,11 +5,10 @@ import ticket from "./assets/start/ticket.webp";
 
 type StartProps = {
   onStart: () => void;
-  onQuiz: () => void;
 };
 
 // Start page from the design prototype (CD Flash Cards.html, "Landing" screen)
-function Start({ onStart, onQuiz }: StartProps) {
+function Start({ onStart }: StartProps) {
   return (
     <main className="start">
       <header className="start__top-bar">
@@ -36,9 +35,6 @@ function Start({ onStart, onQuiz }: StartProps) {
         </p>
         <button className="btn btn--primary" type="button" onClick={onStart}>
           Choose my destination
-        </button>
-        <button className="btn btn--tertiary" type="button" onClick={onQuiz}>
-          Try the general trivia quiz
         </button>
         <p className="start__note">No scores, no pressure. Just fun facts.</p>
       </section>

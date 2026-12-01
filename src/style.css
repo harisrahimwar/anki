@@ -235,173 +235,43 @@ button {
 }
 
 /* =====================================================================
-   Flashcard deck (prototype: Flashcard / Passport / CD type)
-   ===================================================================== */
-.flashcard-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spacing-2);
-  padding-top: var(--spacing-3);
-}
-
-.flashcard-container > p {
-  margin: 0;
-  color: var(--text-secondary);
-  font: 700 14px/20px var(--font-family-body);
-}
-
-.flashcard-progress {
-  align-self: stretch;
-  text-align: left;
-}
-
-.flashcard {
-  position: relative;
-  width: 100%;
-  max-width: 312px;
-  min-height: 310px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--white);
-  border: 1px solid var(--gray-200);
-  border-radius: 16px;
-  box-shadow: var(--shadow-card);
-  text-align: left;
-  transition:
-    box-shadow 150ms ease,
-    transform 150ms ease;
-}
-
-.flashcard:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(0, 13, 51, 0.16);
-}
-
-.flashcard__band {
-  display: flex;
-  align-items: center;
-  height: 46px;
-  padding: 0 var(--spacing-6);
-  background: var(--navy-blue-500);
-  color: var(--white);
-  font: 700 12px/18px var(--font-family-body);
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.flashcard__body {
-  flex: 1 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: var(--spacing-4) 23px var(--spacing-6);
-}
-
-.flashcard__kicker {
-  color: var(--text-tertiary);
-  font: 700 12px/18px var(--font-family-body);
-  letter-spacing: 1.5px;
-}
-
-.flashcard[aria-pressed="true"] .flashcard__kicker {
-  color: var(--text-brand-primary);
-}
-
-.flashcard__text {
-  font: 700 18px/26px var(--font-family-body);
-  overflow-wrap: anywhere;
-}
-
-/* Prototype: Previous (secondary) / Next (primary) nav buttons */
-.flashcard-nav {
-  width: 100%;
-  max-width: 312px;
-  display: flex;
-  gap: var(--spacing-3);
-  padding-top: var(--spacing-2);
-}
-
-.flashcard-arrow {
-  flex: 1 0 0;
-  min-width: 0;
-  height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-2);
-  padding: var(--spacing-3) var(--spacing-4);
-  border-radius: var(--radius-full);
-  font: 700 16px/22px var(--font-family-body);
-}
-
-.flashcard-arrow--prev {
-  background: var(--white);
-  color: var(--text-brand-primary);
-  border: 2px solid var(--bright-blue-500);
-}
-
-.flashcard-arrow--next {
-  background: var(--bright-blue-500);
-  color: var(--white);
-}
-
-.flashcard-arrow:disabled {
-  cursor: default;
-}
-
-.flashcard-arrow--prev:disabled {
-  border-color: var(--gray-200);
-  color: var(--text-tertiary);
-}
-
-.flashcard-arrow--next:disabled {
-  background: var(--gray-200);
-  color: var(--text-tertiary);
-}
-
-/* =====================================================================
    Admin
    ===================================================================== */
-.flashcard-form {
+.admin-form {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
 }
 
-.flashcard-form .btn {
+.admin-form .btn {
   margin-top: var(--spacing-1);
 }
 
-.flashcard-table-wrapper {
+.admin-table-wrapper {
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--gray-200);
   border-radius: var(--radius-xl);
 }
 
-.flashcard-table {
+.admin-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
   font: 400 14px/20px var(--font-family-body);
 }
 
-.flashcard-table th,
-.flashcard-table td {
+.admin-table th,
+.admin-table td {
   padding: var(--spacing-3) var(--spacing-4);
   border-bottom: 1px solid var(--gray-200);
 }
 
-.flashcard-table tbody tr:last-child td {
+.admin-table tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.flashcard-table th {
+.admin-table th {
   background: var(--gray-100);
   color: var(--text-secondary);
   font: 700 12px/18px var(--font-family-body);
@@ -718,4 +588,13 @@ button {
 .header-links {
   display: flex;
   align-items: center;
+}
+
+.quiz-header__link {
+  margin-left: auto;
+}
+
+.quiz-feedback__meta {
+  color: var(--text-tertiary);
+  font: 400 12px/18px var(--font-family-body);
 }
