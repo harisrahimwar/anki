@@ -43,8 +43,8 @@ function App() {
     async function loadFlashcards() {
       try {
         const { data, error } = await getSupabaseClient()
-          .from("flashcards")
-          .select("id, word, meaning, country")
+          .from("quizquestions")
+          .select("id, question, category, difficulty, options, answerIndex")
           .order("created_at", { ascending: true })
           .returns<Flashcard[]>();
 
@@ -77,9 +77,9 @@ function App() {
 
   async function addFlashcard(flashcard: NewFlashcard) {
     const { data, error } = await getSupabaseClient()
-      .from("flashcards")
-      .insert(flashcard)
-      .select("id, word, meaning, country")
+      .from("quizquestions")
+      //.insert(flashcard)
+      .select("id, question, category, difficulty, options, answerIndex")
       .single()
       .returns<Flashcard>();
 

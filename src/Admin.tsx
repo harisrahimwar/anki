@@ -11,11 +11,23 @@ export type Flashcard = {
 
 export type NewFlashcard = Omit<Flashcard, "id">;
 
+// Row shape of the Supabase "quizquestions" table (display only, for checking the API)
+type QuizQuestionRow = {
+  id: number;
+  question: string;
+  category: string;
+  difficulty: string;
+  options: string[];
+  answerIndex: number;
+};
+
 export const FLASHCARD_COUNTRIES = ["Malaysia", "Japan", "China"] as const;
 
 function Admin() {
   const { flashcards, isLoading, loadError, onAdd } =
     useOutletContext<AppOutletContext>();
+  // App still types this list as Flashcard[]; the query now returns quizquestions rows
+  const quizQuestions = flashcards as unknown as QuizQuestionRow[];
   const [word, setWord] = useState("");
   const [meaning, setMeaning] = useState("");
   const [country, setCountry] = useState("");
@@ -109,26 +121,34 @@ function Admin() {
         <table className="flashcard-table">
           <thead>
             <tr>
-              <th scope="col">Word</th>
-              <th scope="col">Meaning</th>
-              <th scope="col">Country</th>
+              <th scope="col">ID</th>
+              <th scope="col">Question</th>
+              <th scope="col">Category</th>
+              <th scope="col">Difficulty</th>
+              <th scope="col">Options</th>
+              <th scope="col">Answer</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={3}>Loading flashcards...</td>
+                <td colSpan={6}>Loading questions...</td>
               </tr>
-            ) : flashcards.length === 0 ? (
+            ) : quizQuestions.length === 0 ? (
               <tr>
-                <td colSpan={3}>No flashcards have been added yet.</td>
+                <td colSpan={6}>No questions found.</td>
               </tr>
             ) : (
-              flashcards.map((flashcard) => (
-                <tr key={flashcard.id}>
-                  <td>{flashcard.word}</td>
-                  <td>{flashcard.meaning}</td>
-                  <td>{flashcard.country}</td>
+              quizQuestions.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.id}</td>
+                  <td>{row.question}</td>
+                  <td>{row.category}</td>
+                  <td>{row.difficulty}</td>
+                  <td>{row.options?.join(", ")}</td>
+                  <td>
+                    {row.answerIndex} ({row.options?.[row.answerIndex]})
+                  </td>
                 </tr>
               ))
             )}

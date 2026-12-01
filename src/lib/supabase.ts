@@ -3,26 +3,32 @@ import { createClient } from "@supabase/supabase-js";
 type Database = {
   public: {
     Tables: {
-      flashcards: {
+      quizquestions: {
         Row: {
           id: number;
-          word: string;
-          meaning: string;
-          country: string;
+          question: string;
+          category: string;
+          difficulty: string;
+          options: string[];
+          answerIndex: number;
           created_at: string;
         };
         Insert: {
           id?: number;
-          word: string;
-          meaning: string;
-          country: string;
+          question: string;
+          category: string;
+          difficulty: string;
+          options: string[];
+          answerIndex: number;
           created_at?: string;
         };
         Update: {
           id?: number;
-          word?: string;
-          meaning?: string;
-          country?: string;
+          question?: string;
+          category?: string;
+          difficulty?: string;
+          options?: string[];
+          answerIndex?: number;
           created_at?: string;
         };
         Relationships: [];
