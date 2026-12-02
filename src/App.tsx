@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router";
 import Start from "./Start";
+import { captureMsisdn, type MsisdnStatus } from "./lib/cdsdk";
 import {
   QUESTION_COLUMNS,
   type NewQuizQuestion,
@@ -9,6 +10,7 @@ import {
 import { getSupabaseClient } from "./lib/supabase";
 
 export type AppOutletContext = {
+  msisdn: MsisdnStatus;
   questions: QuizQuestionRow[];
   isLoading: boolean;
   loadError: string | null;
@@ -20,6 +22,18 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasStarted, setHasStarted] = useState(false);
+  const [msisdn, setMsisdn] = useState<MsisdnStatus>({ state: "loading" });
+
+  // Capture the customer's number from the CDSDK once, when the app opens
+  useEffect(() => {
+    let isMounted = true;
+    void captureMsisdn().then((status) => {
+      if (isMounted) setMsisdn(status);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -72,10 +86,11 @@ function App() {
   }
 
   if (!hasStarted) {
-    return <Start onStart={() => setHasStarted(true)} />;
+    return <Start msisdn={msisdn} onStart={() => setHasStarted(true)} />;
   }
 
   const context: AppOutletContext = {
+    msisdn,
     questions,
     isLoading,
     loadError,

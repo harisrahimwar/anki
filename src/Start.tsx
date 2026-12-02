@@ -3,12 +3,15 @@ import globe from "./assets/start/globe.webp";
 import passport from "./assets/start/passport.webp";
 import ticket from "./assets/start/ticket.webp";
 
+import type { MsisdnStatus } from "./lib/cdsdk";
+
 type StartProps = {
+  msisdn: MsisdnStatus;
   onStart: () => void;
 };
 
 // Start page from the design prototype (CD Flash Cards.html, "Landing" screen)
-function Start({ onStart }: StartProps) {
+function Start({ msisdn, onStart }: StartProps) {
   return (
     <main className="start">
       <header className="start__top-bar">
@@ -37,6 +40,15 @@ function Start({ onStart }: StartProps) {
           Choose my destination
         </button>
         <p className="start__note">No scores, no pressure. Just fun facts.</p>
+        {/* Temporary: shows whether the CDSDK gave us the customer's number */}
+        <p className="msisdn-check" role="status">
+          MSISDN:{" "}
+          {msisdn.state === "loading"
+            ? "checking…"
+            : msisdn.state === "captured"
+              ? msisdn.msisdn
+              : `not captured (${msisdn.reason})`}
+        </p>
       </section>
     </main>
   );
