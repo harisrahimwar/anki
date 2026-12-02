@@ -636,3 +636,36 @@ button {
   color: var(--text-error);
   font: 400 14px/20px var(--font-family-body);
 }
+
+/* =====================================================================
+   Admin testing tools (temporary)
+   ===================================================================== */
+.admin-testing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4);
+  border: 1px dashed var(--text-error);
+  border-radius: var(--radius-xl);
+}
+
+.admin-testing h3,
+.admin-testing p {
+  margin: 0;
+}
+
+.admin-testing h3 {
+  font: 700 16px/22px var(--font-family-heading);
+}
+
+.admin-testing p {
+  color: var(--text-secondary);
+  font: 400 14px/20px var(--font-family-body);
+}
+
+/* Destructive action: white button with a red outline */
+.btn--danger {
+  background: var(--white);
+  color: var(--text-error);
+  border: 2px solid var(--text-error);
+}

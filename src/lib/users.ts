@@ -53,6 +53,20 @@ export async function createUser(msisdn: string, name: string): Promise<QuizUser
   return data;
 }
 
+// TESTING ONLY: deletes every row in "quizusers" (all players, points and streaks).
+// Supabase refuses a delete with no filter, so we match every row with "id >= 0".
+// Returns how many players were deleted.
+export async function deleteAllUsers(): Promise<number> {
+  const { data, error } = await getSupabaseClient()
+    .from("quizusers")
+    .delete()
+    .gte("id", 0) // WHERE id >= 0  -> every row
+    .select("id"); // send back the deleted rows' ids so we can count them
+
+  if (error) throw error;
+  return data?.length ?? 0;
+}
+
 // Where the app is in working out who the player is:
 //   waiting    - still waiting for the CDSDK to give us the MSISDN
 //   checking   - asking Supabase whether this MSISDN is already registered

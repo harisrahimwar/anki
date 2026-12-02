@@ -7,7 +7,7 @@ const LETTERS = ["A", "B", "C", "D"];
 const EMPTY_OPTIONS = ["", "", "", ""];
 
 function Admin() {
-  const { questions, isLoading, loadError, onAdd } =
+  const { questions, isLoading, loadError, onAdd, onResetUsers } =
     useOutletContext<AppOutletContext>();
   const [question, setQuestion] = useState("");
   const [category, setCategory] = useState("");
@@ -16,6 +16,9 @@ function Admin() {
   const [correctSlot, setCorrectSlot] = useState("");
   const [saveError, setSaveError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  // Testing tools: result message of the last reset, and whether one is running
+  const [resetMessage, setResetMessage] = useState("");
+  const [isResetting, setIsResetting] = useState(false);
 
   // Existing categories, offered as suggestions in the Category field
   const categories = [...new Set(questions.map((q) => q.category))].sort();
@@ -69,6 +72,30 @@ function Admin() {
       );
     } finally {
       setIsSaving(false);
+    }
+  }
+
+  // TESTING ONLY: wipes every player from "quizusers" after a confirmation
+  async function resetUsers() {
+    // window.confirm shows the browser's OK / Cancel box; Cancel stops here
+    const confirmed = window.confirm(
+      "Delete ALL players in quizusers (names, points and streaks)? This can't be undone.",
+    );
+    if (!confirmed) return;
+
+    setIsResetting(true);
+    setResetMessage("");
+    try {
+      const deleted = await onResetUsers();
+      setResetMessage(
+        `Deleted ${deleted} player${deleted === 1 ? "" : "s"}. The table is empty.`,
+      );
+    } catch (error) {
+      setResetMessage(
+        `Reset failed: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
+    } finally {
+      setIsResetting(false);
     }
   }
 
@@ -165,6 +192,23 @@ function Admin() {
         </form>
 
         {saveError && <p role="alert">Could not save question: {saveError}</p>}
+
+        {/* Testing tools: remove before real customers use the app */}
+        <section className="admin-testing" aria-labelledby="admin-testing-heading">
+          <h3 id="admin-testing-heading">Testing tools</h3>
+          <p>
+            Clears every player so you can test the first-visit name prompt again.
+          </p>
+          <button
+            className="btn btn--danger"
+            type="button"
+            onClick={() => void resetUsers()}
+            disabled={isResetting}
+          >
+            {isResetting ? "Resetting..." : "Reset all players"}
+          </button>
+          {resetMessage && <p role="status">{resetMessage}</p>}
+        </section>
 
         <div className="admin-table-wrapper">
           <table className="admin-table">

@@ -9,7 +9,12 @@ import {
   type QuizQuestionRow,
 } from "./lib/questions";
 import { getSupabaseClient } from "./lib/supabase";
-import { createUser, findUserByMsisdn, type PlayerStatus } from "./lib/users";
+import {
+  createUser,
+  deleteAllUsers,
+  findUserByMsisdn,
+  type PlayerStatus,
+} from "./lib/users";
 
 export type AppOutletContext = {
   msisdn: MsisdnStatus;
@@ -18,6 +23,7 @@ export type AppOutletContext = {
   isLoading: boolean;
   loadError: string | null;
   onAdd: (question: NewQuizQuestion) => Promise<void>;
+  onResetUsers: () => Promise<number>; // testing only: empties "quizusers"
 };
 
 function App() {
@@ -130,6 +136,17 @@ function App() {
     setQuestions((current) => [...current, data]);
   }
 
+  // TESTING ONLY (Admin page): deletes every player in "quizusers", then
+  // checks the current number again. Our own row is gone too, so this turns
+  // us back into a "new" player who will be asked for a name next time.
+  async function resetUsers() {
+    const deleted = await deleteAllUsers();
+    if (msisdn.state === "captured") {
+      await lookUpPlayer(msisdn.msisdn);
+    }
+    return deleted;
+  }
+
   // 1) Everyone sees the start page first
   if (!hasStarted) {
     return (
@@ -187,6 +204,7 @@ function App() {
     isLoading,
     loadError,
     onAdd: addQuestion,
+    onResetUsers: resetUsers,
   };
 
   return <Outlet context={context} />;
