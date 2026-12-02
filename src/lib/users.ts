@@ -83,6 +83,22 @@ export async function addPoints(userId: number, earned: number): Promise<QuizUse
   return data;
 }
 
+export async function resetPoints(userId: number): Promise<QuizUser> {
+  const client = getSupabaseClient();
+
+  const { data, error } = await client
+    .from("quizusers")
+    .update({ points: 0, streak: 0 })
+    .eq("id", userId)
+    .select(USER_COLUMNS)
+    .single()
+    .returns<QuizUser>();
+
+  if (error) throw error;
+  if (!data) throw new Error("Supabase returned no updated player.");
+  return data;
+}
+
 // TESTING ONLY: deletes every row in "quizusers" (all players, points and streaks).
 // Supabase refuses a delete with no filter, so we match every row with "id >= 0".
 // Returns how many players were deleted.

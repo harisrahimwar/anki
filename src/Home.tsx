@@ -1,6 +1,7 @@
 import { Link, useNavigate, useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
 import { FlameIcon, SparkIcon } from "./icons";
+import { resetPoints } from "./lib/users"; //Reset points for testing only. Remove this import in production.
 
 // Home page: shown after the start page (and the name prompt for new players).
 // Shows the player's name, Spark Points and streak from "quizusers",
@@ -59,6 +60,9 @@ function Home() {
           <p className="home__cta-text">5 questions. Earn Spark Points for every one you get right.</p>
           <button className="btn btn--primary" type="button" onClick={() => navigate("/quiz")}>
             Take the Daily Quiz!
+          </button>
+          <button className="btn btn--primary" type="button" onClick={() => resetPoints(user?.id ?? 0)}>
+            Reset Points {/* For testing only. Remove this button in production. */}
           </button>
         </div>
       </div>
