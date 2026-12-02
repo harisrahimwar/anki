@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import Admin from "./Admin";
+import Home from "./Home";
 import Quiz from "./Quiz";
 import "./style.css";
 
@@ -12,7 +13,8 @@ const router = createBrowserRouter([
     path: "/",
     element: <App />,
     children: [
-      { index: true, element: <Quiz /> },
+      { index: true, element: <Home /> }, // home: name, points, streak, CTA
+      { path: "quiz", element: <Quiz /> }, // the daily quiz
       { path: "admin", element: <Admin /> },
     ],
   },

@@ -209,7 +209,8 @@ function App() {
     );
   }
 
-  // 5) Registered players (and guests without an MSISDN) go on to the quiz
+  // 5) Registered players (and guests without an MSISDN) go on to the pages:
+  //    Home ("/"), Quiz ("/quiz") and Admin ("/admin")
   const context: AppOutletContext = {
     msisdn,
     player,

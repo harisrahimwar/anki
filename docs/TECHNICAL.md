@@ -1,0 +1,594 @@
+# Daily Quiz Mini App — Technical Documentation
+
+> **Living document.** Updated every time a feature is added or changed.
+> Last updated: **2026-12-02** — covers everything up to commit `a5b3d48` ("Point system") plus the Home page.
+
+## Contents
+
+1. [Overview](#1-overview)
+2. [Tech stack](#2-tech-stack)
+3. [Setup and configuration](#3-setup-and-configuration)
+4. [Project structure](#4-project-structure)
+5. [Architecture](#5-architecture)
+6. [Screens and user flow](#6-screens-and-user-flow)
+7. [State model](#7-state-model)
+8. [External APIs](#8-external-apis)
+9. [Database (Supabase)](#9-database-supabase)
+10. [Module and function reference](#10-module-and-function-reference)
+11. [Game logic](#11-game-logic)
+12. [Design system and styling](#12-design-system-and-styling)
+13. [Testing tools and how to test](#13-testing-tools-and-how-to-test)
+14. [Security notes and known limitations](#14-security-notes-and-known-limitations)
+15. [Game rules: implementation status](#15-game-rules-implementation-status)
+16. [Changelog](#16-changelog)
+
+---
+
+## 1. Overview
+
+A daily multiple-choice trivia quiz that runs as a **mini app inside the CelcomDigi app**.
+
+- The CelcomDigi host app provides the **CDSDK** (`window.cdsdk`). The quiz uses it to identify the customer by their phone number (**MSISDN**).
+- **Supabase** stores the question bank (`quizquestions`) and the players (`quizusers`, with Spark Points and streaks).
+- First-time players pick a display name. A **Home page** shows the player's name, Spark Points and streak, with a "Take the Daily Quiz!" button.
+- Each finished quiz earns **Spark Points**, which are saved to the player's row and carry over between sessions.
+- An **Admin page** adds questions and has temporary testing tools.
+
+The app started as an "Anki flashcards" project. The flashcard features were removed in commit `1a6675f`. Some old names remain: the browser tab title "Anki Flashcards", the npm package name `p1`, and an outdated `README.md`.
+
+---
+
+## 2. Tech stack
+
+| Area | Technology | Version (package.json) | Notes |
+|---|---|---|---|
+| UI | React | ^19.3 | Function components and hooks only |
+| Routing | react-router | ^8.5 | `createBrowserRouter`, nested routes, `Outlet` context |
+| Language | TypeScript | ^7.0 | Strict typing; `npx tsc -b` typechecks the project |
+| Build/dev server | Vite | ^8.3 | `npm run dev`, `npm run build`, `npm run preview` |
+| Database/API | @supabase/supabase-js | ^2.119 | Talks to Supabase's REST API (PostgREST) |
+| Host SDK | CelcomDigi CDSDK | v1-0-0 | Loaded by a `<script>` tag in `index.html` |
+| Fonts | Google Fonts | — | Montserrat (headings), Lato (body) |
+
+There is no state-management library. App-wide state lives in `App.tsx` and is passed to the pages through the router's `Outlet` context.
+
+---
+
+## 3. Setup and configuration
+
+### Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+The preview configuration in `.claude/launch.json` starts the dev server on port 5173, falling back to another port if 5173 is busy.
+
+### Environment variables (`.env.local`)
+
+`.env.example` is the template:
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `VITE_SUPABASE_URL` | `src/lib/supabase.ts` | Supabase project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | `src/lib/supabase.ts` | Public (publishable) key for the browser |
+
+- The `VITE_` prefix makes a variable visible to browser code, so **anyone can read these values**. Never put a Supabase `service_role` or secret key in a `VITE_` variable.
+- Restart `npm run dev` after changing `.env.local`.
+- `VITE_GEOAPIFY_API_KEY` is still in some local `.env.local` files, but nothing uses it any more. It belonged to the old flashcard map feature.
+
+### CDSDK script (`index.html`)
+
+```html
+<script src="https://get.celcomdigi.com/global-assets/cd-sdk/v1-0-0/bundle.js"></script>
+```
+
+The SDK only works inside the CelcomDigi app. In a normal browser `window.cdsdk` is missing, so the app runs in **guest mode** (see [§7](#7-state-model)).
+
+---
+
+## 4. Project structure
+
+```
+index.html              HTML shell; loads fonts, the CDSDK script and src/main.tsx
+src/
+  main.tsx              Router setup (routes → components)
+  App.tsx               Root component: app-wide state, data loading, screen gating
+  Start.tsx             Start (landing) page
+  Username.tsx          First-visit "pick a name" screen
+  Home.tsx              Home page: name, Spark Points, streak, "Take the Daily Quiz!"
+  Quiz.tsx              The quiz: rounds, answering, results, points
+  icons.tsx             Shared icons: SparkIcon, FlameIcon
+  Admin.tsx             Admin page: add questions, question table, testing tools
+  style.css             All styles (design tokens + component styles)
+  assets/start/*.webp   Start page images (globe, passport, ticket, airplane)
+  lib/
+    supabase.ts         Supabase client + typed table definitions
+    cdsdk.ts            CDSDK wrapper: captureMsisdn()
+    questions.ts        Question types, difficulties, column list
+    users.ts            Player functions: find, create, add points, delete all
+    points.ts           Spark Points rules: POINTS, calculatePoints()
+docs/
+  TECHNICAL.md          This document
+```
+
+---
+
+## 5. Architecture
+
+```mermaid
+flowchart TD
+  subgraph Host["CelcomDigi app (host)"]
+    SDK["window.cdsdk<br/>getUserInfo()"]
+  end
+
+  subgraph Mini["Quiz mini app (React)"]
+    App["App.tsx<br/>state + gating"]
+    Start["Start.tsx"]
+    User["Username.tsx"]
+    Home["Home.tsx"]
+    Quiz["Quiz.tsx"]
+    Admin["Admin.tsx"]
+    libC["lib/cdsdk.ts"]
+    libU["lib/users.ts"]
+    libQ["lib/questions.ts"]
+    libP["lib/points.ts"]
+    libS["lib/supabase.ts<br/>getSupabaseClient()"]
+  end
+
+  subgraph SB["Supabase (Postgres + REST)"]
+    TQ[("quizquestions")]
+    TU[("quizusers")]
+  end
+
+  App --> Start & User
+  App -- "Outlet context" --> Home & Quiz & Admin
+  App --> libC --> SDK
+  App --> libU --> libS
+  App --> libS
+  Quiz --> libP
+  libS -- "HTTPS REST" --> TQ & TU
+```
+
+**Key design points**
+
+- **`App.tsx` owns all shared state:** the MSISDN, the player, and the question bank. Pages never call Supabase directly. They call functions that `App` passes down (`onAdd`, `onAwardPoints`, `onResetUsers`), so `App`'s copy of the data stays current.
+- **Supabase code lives in `src/lib/`:** each file exports plain async functions that throw on error. The UI catches the errors and shows a message.
+- **The client is created once:** `getSupabaseClient()` builds a single Supabase client the first time it's called and reuses it.
+- **Status values describe each async process.** For example, `MsisdnStatus` and `PlayerStatus` are TypeScript *discriminated unions*: a value is one of several states, each with its own fields. So the UI can't, for example, read `player.user` unless the state is `"registered"`.
+
+---
+
+## 6. Screens and user flow
+
+### Routes (`src/main.tsx`)
+
+| Path | Component | Notes |
+|---|---|---|
+| `/` | `App` → `Home` (index route) | Name, Spark Points, streak, "Take the Daily Quiz!" |
+| `/quiz` | `App` → `Quiz` | The daily quiz |
+| `/admin` | `App` → `Admin` | Admin panel (linked from the Home header) |
+
+Both routes are children of `App`, so **every route goes through `App`'s gating** (start page, then profile).
+
+### Flow when the app opens
+
+```mermaid
+flowchart TD
+  open([App opens]) --> cap["captureMsisdn()<br/>CDSDK getUserInfo"]
+  cap -- "no SDK / no idNumber / error" --> guest["player = guest"]
+  cap -- "MSISDN captured" --> look["findUserByMsisdn()<br/>SELECT from quizusers"]
+  look -- "row found" --> reg["player = registered"]
+  look -- "no row" --> new["player = new"]
+  look -- "request failed" --> err["player = error"]
+
+  open --> startPage["Start page"]
+  startPage -- "Choose my destination" --> gate{player state?}
+  gate -- "waiting / checking" --> loading["'Loading your profile...'"]
+  gate -- "new" --> uname["Username screen"] -- "createUser() INSERT" --> reg2["player = registered"] --> home
+  gate -- "error" --> retry["Error + Try again"] -- "lookUpPlayer()" --> gate
+  gate -- "registered / guest" --> home["Home (/)"]
+  home -- "Take the Daily Quiz!" --> quiz["Quiz (/quiz)"]
+  quiz -- "back / Back to home" --> home
+```
+
+The MSISDN capture and the player lookup run **in the background while the start page is showing**. By the time the player presses the button, the answer is usually ready.
+
+### Screens
+
+| Screen | File | Shown when | What it does |
+|---|---|---|---|
+| Start | `Start.tsx` | Always first (`hasStarted === false`) | Landing hero + "Choose my destination". Has two **temporary** debug lines: `MSISDN: …` and `Player: …` |
+| Loading profile | inline in `App.tsx` | Start pressed while the player is `waiting` or `checking` | Placeholder text |
+| Username | `Username.tsx` | Player is `new` | Name input (2–20 characters) → creates the `quizusers` row |
+| Profile error | inline in `App.tsx` | Player is `error` | Error message + Try again |
+| Home | `Home.tsx` | `/`, player is `registered` or `guest` | Header: "WELCOME BACK" + name (guests: "WELCOME" / "Guest") and an Admin link. Two stat cards: Spark Points and Day streak (guests see "–" and a note). "Take the Daily Quiz!" goes to `/quiz` |
+| Quiz | `Quiz.tsx` | `/quiz` | 5-question round, results, points. Back button and "Back to home" return to `/` |
+| Admin | `Admin.tsx` | `/admin`, after the start gate | Add a question, question table, "Reset all players". "Back to home" link |
+
+---
+
+## 7. State model
+
+### `MsisdnStatus` (`src/lib/cdsdk.ts`)
+
+| State | Fields | Meaning |
+|---|---|---|
+| `loading` | — | `getUserInfo()` hasn't answered yet |
+| `captured` | `msisdn: string` | The SDK returned a number (raw, as the SDK sent it) |
+| `unavailable` | `reason: string` | No SDK, no `idNumber`, or the SDK call failed |
+
+### `PlayerStatus` (`src/lib/users.ts`)
+
+| State | Fields | Meaning |
+|---|---|---|
+| `waiting` | — | Waiting for the MSISDN |
+| `checking` | — | Looking up the MSISDN in `quizusers` |
+| `registered` | `user: QuizUser` | Player row found or just created; points can be saved |
+| `new` | — | No row for this MSISDN, so the name prompt is needed |
+| `guest` | — | No MSISDN, so nothing can be saved (normal browser) |
+| `error` | `message: string` | The lookup failed |
+
+### `App.tsx` state
+
+| State | Type | Source |
+|---|---|---|
+| `questions` | `QuizQuestionRow[]` | All `quizquestions` rows, loaded once on start |
+| `isLoading`, `loadError` | `boolean`, `string \| null` | Question loading status |
+| `hasStarted` | `boolean` | Whether the start page button has been pressed |
+| `msisdn` | `MsisdnStatus` | CDSDK capture |
+| `player` | `PlayerStatus` | Player lookup, registration and points updates |
+
+### `AppOutletContext` (what the pages receive)
+
+Pages read it with `useOutletContext<AppOutletContext>()`.
+
+| Field | Type | Used by |
+|---|---|---|
+| `msisdn` | `MsisdnStatus` | (available for later features) |
+| `player` | `PlayerStatus` | Home (name, points, streak), Quiz (points pill) |
+| `questions` | `QuizQuestionRow[]` | Quiz (question bank), Admin (table, category suggestions) |
+| `isLoading` / `loadError` | `boolean` / `string \| null` | Quiz, Admin |
+| `onAdd(question)` | `(NewQuizQuestion) => Promise<void>` | Admin form |
+| `onAwardPoints(earned)` | `(number) => Promise<number \| null>` | Quiz results; returns the new total, or `null` for a guest |
+| `onResetUsers()` | `() => Promise<number>` | Admin testing tools; returns the number of players deleted |
+
+---
+
+## 8. External APIs
+
+### 8.1 CDSDK: `window.cdsdk.getUserInfo()`
+
+| | |
+|---|---|
+| Called from | `captureMsisdn()` in `src/lib/cdsdk.ts`, once when `App` mounts |
+| Returns | `Promise<{ idNumber?: string, … }>` |
+| Field used | `idNumber`, treated as the customer's **MSISDN** (as the earlier login screen did) |
+| Logging | The full response is logged as `[cdsdk] getUserInfo:`; failures as `[cdsdk] getUserInfo failed:` |
+| Outside the app | `window.cdsdk` is `undefined` → `{ state: "unavailable" }` → guest mode |
+
+> **To confirm on a real device:** check the console log for every field `getUserInfo()` returns. If it has a dedicated `msisdn` or phone field, switching to it is a one-line change in `captureMsisdn()`.
+
+Other CDSDK functions the project has used before but doesn't use now: `openLocationPicker` (old flashcard country picker).
+
+### 8.2 Supabase REST API
+
+All calls go through `@supabase/supabase-js`, which sends HTTPS requests to `{VITE_SUPABASE_URL}/rest/v1/{table}` with the publishable key in the `apikey` header. Below, each SDK call is shown with the HTTP request it sends.
+
+| # | Function (file) | SDK call | HTTP request | When |
+|---|---|---|---|---|
+| 1 | `loadQuestions` (App.tsx) | `.from("quizquestions").select(QUESTION_COLUMNS).order("created_at", {ascending:true})` | `GET /rest/v1/quizquestions?select=id,question,…&order=created_at.asc` | App start |
+| 2 | `addQuestion` (App.tsx) | `.from("quizquestions").insert(q).select(QUESTION_COLUMNS).single()` | `POST /rest/v1/quizquestions` (`Prefer: return=representation`) | Admin form submit |
+| 3 | `findUserByMsisdn` (users.ts) | `.from("quizusers").select(USER_COLUMNS).eq("msisdn", n).limit(1).maybeSingle()` | `GET /rest/v1/quizusers?select=…&msisdn=eq.{n}&limit=1` | After the MSISDN is captured; Try again; after a reset |
+| 4 | `createUser` (users.ts) | `.from("quizusers").insert({msisdn, name}).select(USER_COLUMNS).single()` | `POST /rest/v1/quizusers` | Username screen submit |
+| 5a | `addPoints` step 1 (users.ts) | `.from("quizusers").select("points").eq("id", id).single()` | `GET /rest/v1/quizusers?select=points&id=eq.{id}` | Quiz finished (registered players only) |
+| 5b | `addPoints` step 2 (users.ts) | `.from("quizusers").update({points}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` | Straight after 5a |
+| 6 | `deleteAllUsers` (users.ts) | `.from("quizusers").delete().gte("id", 0).select("id")` | `DELETE /rest/v1/quizusers?id=gte.0` | Admin "Reset all players" (testing) |
+
+**Error handling:** every Supabase call returns `{ data, error }`. The `lib` functions `throw error`. The caller catches it and stores the message (for example, `PlayerStatus.error`, the quiz `SaveStatus.error`, or the Admin `saveError` / `resetMessage`).
+
+**Useful helpers:**
+
+- **`.single()`** expects exactly one row. Zero or more than one is an error.
+- **`.maybeSingle()`** gives one row or `null`. A missing row is not an error.
+- **`.select(...)` after an insert, update or delete** asks Supabase to return the affected rows (`Prefer: return=representation`).
+- **`.returns<T>()`** only sets the TypeScript type of `data`. It doesn't change the request.
+
+---
+
+## 9. Database (Supabase)
+
+Typed in `src/lib/supabase.ts` (`Database` type). **If you change a table in Supabase, update that type too.**
+
+### `quizquestions`: the question bank (100 rows when this was written)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | number | Primary key, auto-generated |
+| `question` | text | |
+| `category` | text | Currently: Science, Countries, Animals, History, Sports, General Knowledge, Arts & Music, Geography, Food & Drink, Technology, Literature |
+| `difficulty` | text | `easy` / `medium` / `hard` (the app's list: `DIFFICULTIES` in `questions.ts`) |
+| `options` | array of text | 2 options (True/False, 22 rows) or 4 options (78 rows) |
+| `answerIndex` | number | **0-based** index into `options` of the correct answer |
+| `created_at` | timestamp | Used to sort the questions |
+
+### `quizusers`: players
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | number | Primary key, auto-generated |
+| `msisdn` | **numeric** | Stored as a number: `+60 12-345 6789` → `60123456789`. **Leading zeros are lost.** |
+| `name` | text | Display name, 2–20 characters (checked in the app) |
+| `points` | number (real) | Spark Points total. Supabase default 0 |
+| `streak` | number (bigint) | Default 0. **Not used yet** |
+| `created_at` | timestamp | |
+
+### Permissions needed (row-level security)
+
+With the publishable key, the app needs these permissions:
+
+| Table | select | insert | update | delete |
+|---|---|---|---|---|
+| `quizquestions` | ✅ load questions | ✅ Admin add | — | — |
+| `quizusers` | ✅ lookup, points read | ✅ register | ✅ add points | ✅ Admin reset (**testing only**) |
+
+---
+
+## 10. Module and function reference
+
+### `src/lib/supabase.ts`
+
+| Export | Description |
+|---|---|
+| `getSupabaseClient()` | Returns a single shared Supabase client, created on first use from the `VITE_SUPABASE_*` variables. Throws if they're missing. |
+| *(type)* `Database` | Row/Insert/Update types for `quizquestions` and `quizusers` |
+
+### `src/lib/cdsdk.ts`
+
+| Export | Description |
+|---|---|
+| `captureMsisdn(): Promise<MsisdnStatus>` | Calls `cdsdk.getUserInfo()`, reads `idNumber`, and returns `captured` or `unavailable`. Never throws. |
+| *(type)* `MsisdnStatus` | See [§7](#7-state-model) |
+
+### `src/lib/questions.ts`
+
+| Export | Description |
+|---|---|
+| *(type)* `QuizQuestionRow` | One `quizquestions` row (without `created_at`) |
+| *(type)* `NewQuizQuestion` | `QuizQuestionRow` without `id` (for inserts) |
+| `DIFFICULTIES` | `["easy", "medium", "hard"]` |
+| `QUESTION_COLUMNS` | The column list for selects |
+
+### `src/lib/users.ts`
+
+| Export | Description |
+|---|---|
+| *(type)* `QuizUser` | One `quizusers` row |
+| `toMsisdnNumber(msisdn)` | Strips non-digits and returns a `number`. Throws if no digits are left. |
+| `findUserByMsisdn(msisdn)` | Returns the `QuizUser` or `null` (API call 3) |
+| `createUser(msisdn, name)` | Inserts a player (points and streak use their defaults) and returns the new row (API call 4) |
+| `addPoints(userId, earned)` | Reads the current points, writes `current + earned`, and returns the updated row (API calls 5a, 5b) |
+| `deleteAllUsers()` | **Testing only.** Deletes every player and returns the count (API call 6) |
+| *(type)* `PlayerStatus` | See [§7](#7-state-model) |
+
+### `src/lib/points.ts`
+
+| Export | Description |
+|---|---|
+| `POINTS` | `{ completeQuiz: 5, perCorrect: 2, perfectBonus: 5 }` |
+| `calculatePoints(correct, total): PointsAward` | Returns `{ lines: [{label, points}], total }` (see [§11](#11-game-logic)) |
+| *(types)* `PointsLine`, `PointsAward` | Breakdown types |
+
+### `src/App.tsx`
+
+| Function | Description |
+|---|---|
+| `App()` | Root component. Holds the state, runs the two effects on start, and picks the screen (numbered steps 1–5 in the code comments). |
+| effect: capture → lookup | `captureMsisdn()`, then `lookUpPlayer()` if a number was captured; otherwise the player becomes `guest`. Uses an `isMounted` flag so a late reply can't update an unmounted component. |
+| effect: `loadQuestions()` | API call 1 |
+| `lookUpPlayer(number, isCurrent?)` | Sets `checking`, then `registered`, `new` or `error` |
+| `registerPlayer(name)` | Used by the Username screen. `createUser()`, then `registered`. Throws if there's no MSISDN. |
+| `addQuestion(question)` | Used by Admin. API call 2, then adds the row to `questions`. |
+| `awardPoints(earned)` | Used by Quiz. Returns `null` for non-registered players; otherwise `addPoints()`, updates `player`, and returns the new total. |
+| `resetUsers()` | Used by Admin (testing). `deleteAllUsers()`, then looks up the current number again (so the player becomes `new`). |
+| `ChevronIcon` (exported) | Chevron SVG used by Quiz and Admin |
+
+### `src/Quiz.tsx`
+
+| Item | Description |
+|---|---|
+| `QUESTIONS_PER_ROUND` | `5` |
+| `shuffle(items)` | Fisher–Yates shuffle; returns a new array |
+| `buildRound(pool)` | Shuffles the question bank, takes 5, shuffles each question's options and remaps `answerIndex` ([§11](#11-game-logic)) |
+| `choose(optionIndex)` | Locks the answer (one tap per question); adds 1 to `score` if correct |
+| `next()` | Moves to the next question. On the last question it calls `calculatePoints`, shows the results and calls `savePoints` |
+| `savePoints(earned)` | Calls `onAwardPoints` and sets `SaveStatus` (`saving` / `saved` / `guest` / `error`) |
+| `playAgain()` | Builds a new round and resets the round state |
+| `resultTitle(score, total)` | "Perfect score!" / "So close!" / "Nice work!" / "Good try!" |
+| UI | Header with a back button to Home and the ⚡ points pill (registered players only); progress bar; options A–D; feedback box with the correct answer, category and difficulty; results with the points breakdown, "Play again" and "Back to home". Leaving the quiz throws away the current round; coming back starts a new one. |
+
+### `src/Home.tsx`
+
+| Item | Description |
+|---|---|
+| `Home()` | Reads `player` from the Outlet context. `user` = `player.user` when `registered`, otherwise `null` (guest). |
+| Header | Eyebrow "WELCOME BACK" / "WELCOME", name or "Guest" (long names are cut off with "…"), Admin link |
+| Stat cards | `user.points` (Spark Points) and `user.streak` (Day streak), or "–" for guests. Values come from the `quizusers` row loaded at start-up and updated after each quiz. No extra API call. |
+| CTA | "Take the Daily Quiz!" → `navigate("/quiz")` |
+
+### `src/icons.tsx`
+
+| Export | Description |
+|---|---|
+| `SparkIcon({ size })` | Lightning bolt (Spark Points), used by Home and the Quiz points pill |
+| `FlameIcon({ size })` | Flame (streak), used by Home |
+
+### `src/Admin.tsx`
+
+| Item | Description |
+|---|---|
+| Add-question form | Question, Category (with existing categories as suggestions), Difficulty, Answers A–D (C and D optional), Correct answer (lists only the answers that have text) |
+| `setOption(slot, value)` | Updates one answer; clears the correct-answer choice if that answer is emptied |
+| `addQuestion(event)` | Checks the form, drops empty answer slots and **remaps the chosen slot to its saved position**, then calls `onAdd` |
+| `resetUsers()` | `window.confirm`, then `onResetUsers`, then shows "Deleted N players" |
+| Questions table | All the questions, with the correct answer's text |
+
+### `src/Username.tsx`
+
+| Item | Description |
+|---|---|
+| `NAME_MIN` / `NAME_MAX` | 2 / 20 |
+| `handleSubmit` | Checks the length, disables the button while saving, calls `onSubmit(name)`, shows any error |
+
+### `src/Start.tsx`
+
+| Item | Description |
+|---|---|
+| `Start({ msisdn, player, onStart })` | The landing page from the designer's prototype |
+| `describePlayer(player)` | Text for the temporary `Player:` debug line |
+
+---
+
+## 11. Game logic
+
+### Building a round (`buildRound`)
+
+1. Shuffle the whole question bank and take the first 5 (all of them if there are fewer than 5).
+2. For each question, shuffle the **positions** `[0..n-1]` (for example, to `[3, 2, 0, 1]`), then:
+   - `options = order.map(i => original[i])`
+   - `answerIndex = order.indexOf(originalAnswerIndex)`
+
+   Shuffling positions instead of answer text keeps track of where the correct answer went, even if two options have the same text.
+3. A new round is built on first load and on every "Play again".
+
+### Answering
+
+- The first tap locks the answer. All the options are then disabled and can't be changed (rule 2).
+- The correct answer shows green ✓, a wrong pick shows red ✗, and the other options fade.
+- **No timer yet** (rule 2: 15 seconds per question).
+
+### Spark Points (`calculatePoints`)
+
+| Item | Points | Condition |
+|---|---|---|
+| Quiz completed | +5 | Always, when the round is finished |
+| Each correct answer | +2 × correct | |
+| Perfect score bonus | +5 | `correct === total` |
+
+Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
+
+**When points are awarded:** in `next()`, when "See results" is pressed on the last question. This is a click handler, not a `useEffect`, so React StrictMode's double-run of effects can't award the points twice.
+
+**Saving:** `onAwardPoints` → `App.awardPoints` → `addPoints` (read, then write). The header pill updates from the returned row. Guests get the breakdown but nothing is saved.
+
+**Persistence:** points are stored only in Supabase. On every app start, `findUserByMsisdn` loads the latest total.
+
+---
+
+## 12. Design system and styling
+
+- **Source:** the designer's prototype `CD Flash Cards.html` ("Pocket Passport", CelcomDigi DS library). Tokens and components are copied into `src/style.css`.
+- **Tokens** (`:root` in `style.css`):
+  - **Colours:** navy blue (`--navy-blue-500` #001871), bright blue (`--bright-blue-500` #0064dc), Digi yellow (`--digi-yellow-500` #ffe000), greys, text colours, success/error tints.
+  - **Spacing:** `--spacing-*` (2–24 px).
+  - **Corners and shadow:** `--radius-*`, `--shadow-card`.
+  - **Fonts:** `--font-family-heading` (Montserrat), `--font-family-body` (Lato).
+- **Layout:** each screen is a navy `.screen-header` above a white `.sheet` with rounded top corners. Maximum width is 480 px, centred.
+- **Components:**
+  - **Buttons:** `.btn` with `--primary`, `--secondary`, `--tertiary`, `--danger`.
+  - **Other:** `.icon-btn`, `.field` inputs, `.stat-card` (Home), `.progress`, `.quiz-option` (with `is-correct` / `is-wrong` / `is-dimmed`), `.quiz-feedback`, `.quiz-result`, `.points-pill`, `.points-award`, `.admin-form`, `.admin-table`, `.admin-testing`, `.username-form`.
+- **Additions not in the prototype:** the success and error colours for answer feedback, `.btn--danger`, `.points-pill`, `.points-award`, `.stat-card`, and the spark and flame icons.
+- **Images:** the four start-page images were taken out of the prototype's embedded data into `src/assets/start/*.webp`.
+
+---
+
+## 13. Testing tools and how to test
+
+### Temporary debug UI (remove before launch)
+
+| Where | What |
+|---|---|
+| Start page | `MSISDN: …` line (CDSDK result) and `Player: …` line (lookup result, e.g. `Haris (id 1, 13 pts, streak 0)`) |
+| Admin → Testing tools | **Reset all players**: asks for confirmation, then deletes every `quizusers` row |
+| Console | `[cdsdk] getUserInfo:` with the SDK's full response |
+
+### Testing in a normal browser
+
+- **No SDK, so guest mode:** the quiz works and points are calculated, but nothing is saved.
+- **To try the registered flow without the host app,** define a fake SDK before the app's code runs, for example:
+  ```js
+  window.cdsdk = { getUserInfo: () => Promise.resolve({ idNumber: "60123456789" }) };
+  ```
+  This must happen before `main.tsx` runs (for example, in an iframe or an injected script).
+
+### Testing in the CelcomDigi app
+
+1. Open the app: the start page shows your MSISDN and player status.
+2. New player: pick a name, then check that the row appears in `quizusers` with `points = 0`.
+3. Home shows your name, points and streak. Press "Take the Daily Quiz!".
+4. Finish a round: the results say "Saved! You now have N Spark Points.", the ⚡ pill updates, and the Supabase row matches. "Back to home" shows the new total.
+5. Close and reopen: Home and the pill show the same total.
+6. Admin → Reset all players → you get the name prompt again.
+
+### Typecheck
+
+```bash
+npx tsc -b
+```
+
+---
+
+## 14. Security notes and known limitations
+
+| # | Issue | Impact | Possible fix |
+|---|---|---|---|
+| 1 | The publishable key is in the browser bundle, and the tables allow public read/write | Anyone can read every player (MSISDNs, points), change points, or delete players | Move writes to Supabase Edge Functions or RPCs that check the user; tighten the security rules (row-level security) |
+| 2 | The Admin page has no authentication | Anyone can add questions or reset players | Add admin authentication; remove the testing tools before launch |
+| 3 | Unlimited "Play again" | Players can farm points | Rule 1: one attempt per day (not built yet) |
+| 4 | `addPoints` reads, then writes (two steps) | Two saves at the same moment could lose points | A Supabase function doing `points = points + earned` in one step |
+| 5 | No unique rule on `quizusers.msisdn` | Duplicate players are possible (for example, a double submit) | Add a unique rule in Supabase |
+| 6 | `msisdn` is numeric | Leading zeros are dropped | Change the column to `text` if the SDK can return numbers starting with 0 |
+| 7 | `idNumber` is assumed to be the MSISDN | It might be a different identifier | Confirm against the real `getUserInfo()` response |
+| 8 | Questions are checked in the browser | The correct answers are sent to the browser, so a player could see them | Do the scoring on the server (Edge Function) |
+| 9 | All 100+ questions load on start | Fine now; slower as the bank grows | Pick each round's questions on the server |
+
+---
+
+## 15. Game rules: implementation status
+
+Rules provided on 2026-11-30. Point values are "illustrative, subject to finalisation".
+
+| Rule | Status | Notes |
+|---|---|---|
+| 1. One attempt per day | ❌ Not started | "Play again" is unlimited |
+| 1. 5 multiple-choice questions | ✅ | `QUESTIONS_PER_ROUND = 5` |
+| 1. New question set every day | ⚠️ Partly | A random 5 every round, not a fixed daily set |
+| 1. Must complete all 5 for participation points | ✅ | Points are only awarded after the last question |
+| 2. 4 options, 1 correct | ⚠️ Partly | 22 questions in the bank are True/False (2 options) |
+| 2. 15 seconds per question | ❌ Not started | |
+| 2. Answer can't be changed | ✅ | Options lock after the first tap |
+| 2. Unanswered = incorrect | ❌ Not started | Needs the timer |
+| 3. Complete = 5, correct = 2 each, perfect = +5 | ✅ | `src/lib/points.ts` |
+| 3. 3-day streak +10, 7-day streak +30 | ❌ Not started | `streak` column exists, not used |
+| 4. Daily streaks | ❌ Not started | |
+| 5. Rewards and redemption | ❌ Not started | |
+| 6. Fair play | ❌ Not started | See [§14](#14-security-notes-and-known-limitations) |
+
+---
+
+## 16. Changelog
+
+| Date | Commit | Change |
+|---|---|---|
+| 2026-11-27 | `cffb53b` | Login page removed; Start page added from the designer's prototype |
+| 2026-11-30 | `ef75d53` | General trivia quiz page (5 hardcoded questions) |
+| 2026-11-30 | `c020c03` | Shuffled questions and answers |
+| 2026-12-01 | `42ef3d1` | Switched the data source to the Supabase `quizquestions` table |
+| 2026-12-01 | `1a6675f` | Flashcards replaced by the quiz system; Admin form saves questions; quiz uses Supabase questions |
+| 2026-12-02 | `a1afe0c` | MSISDN captured from CDSDK `getUserInfo()` |
+| 2026-12-02 | `afa0556` | `quizusers` table: player lookup by MSISDN, first-visit username, registration |
+| 2026-12-02 | `5b4ee6f` | Admin testing tool: Reset all players |
+| 2026-12-02 | `a5b3d48` | Spark Points: calculated on completion, saved to `quizusers.points`, shown in the header |
+| 2026-12-02 | — | This technical documentation added |
+| 2026-12-02 | — | Home page (`/`): name, Spark Points, streak, "Take the Daily Quiz!"; quiz moved to `/quiz`; shared `icons.tsx` |

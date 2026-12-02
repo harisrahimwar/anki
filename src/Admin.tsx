@@ -106,7 +106,7 @@ function Admin() {
       </header>
       <div className="sheet">
         <Link className="text-link" to="/">
-          <ChevronIcon direction="left" /> Back to quiz
+          <ChevronIcon direction="left" /> Back to home
         </Link>
 
         {loadError && <p role="alert">Could not load questions: {loadError}</p>}

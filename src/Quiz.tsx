@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router";
 import { ChevronIcon, type AppOutletContext } from "./App";
+import { SparkIcon } from "./icons";
 import { calculatePoints, type PointsAward } from "./lib/points";
 import type { QuizQuestionRow } from "./lib/questions";
 
@@ -108,6 +109,9 @@ function Quiz() {
   return (
     <main>
       <header className="screen-header quiz-header">
+        <Link className="icon-btn" to="/" aria-label="Back to home">
+          <ChevronIcon direction="left" />
+        </Link>
         <div className="quiz-header__title">
           <span className="quiz-header__eyebrow">QUIZ</span>
           <h1>General Trivia</h1>
@@ -119,9 +123,6 @@ function Quiz() {
             {player.user.points}
           </span>
         )}
-        <Link className="header-link" to="/admin">
-          Admin
-        </Link>
       </header>
 
       <div className="sheet">
@@ -179,6 +180,9 @@ function Quiz() {
               <button className="btn btn--primary" type="button" onClick={playAgain}>
                 Play again
               </button>
+              <Link className="btn btn--tertiary" to="/">
+                Back to home
+              </Link>
             </div>
           </section>
         ) : (
@@ -270,15 +274,6 @@ function resultTitle(score: number, total: number) {
   if (score >= total - 1) return "So close!";
   if (score >= Math.ceil(total / 2)) return "Nice work!";
   return "Good try!";
-}
-
-// Small spark icon for the points pill
-function SparkIcon() {
-  return (
-    <svg className="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
-    </svg>
-  );
 }
 
 // Check and close icons from the design prototype (i-check / i-x)
