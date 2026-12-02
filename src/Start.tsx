@@ -4,14 +4,16 @@ import passport from "./assets/start/passport.webp";
 import ticket from "./assets/start/ticket.webp";
 
 import type { MsisdnStatus } from "./lib/cdsdk";
+import type { PlayerStatus } from "./lib/users";
 
 type StartProps = {
   msisdn: MsisdnStatus;
+  player: PlayerStatus;
   onStart: () => void;
 };
 
 // Start page from the design prototype (CD Flash Cards.html, "Landing" screen)
-function Start({ msisdn, onStart }: StartProps) {
+function Start({ msisdn, player, onStart }: StartProps) {
   return (
     <main className="start">
       <header className="start__top-bar">
@@ -49,9 +51,31 @@ function Start({ msisdn, onStart }: StartProps) {
               ? msisdn.msisdn
               : `not captured (${msisdn.reason})`}
         </p>
+        {/* Temporary: shows what Supabase said about this MSISDN */}
+        <p className="msisdn-check" role="status">
+          Player: {describePlayer(player)}
+        </p>
       </section>
     </main>
   );
+}
+
+// Temporary text for the player check line on the start page
+function describePlayer(player: PlayerStatus): string {
+  switch (player.state) {
+    case "waiting":
+      return "waiting for MSISDN…";
+    case "checking":
+      return "checking Supabase…";
+    case "registered":
+      return `${player.user.name} (id ${player.user.id}, ${player.user.points} pts, streak ${player.user.streak})`;
+    case "new":
+      return "new player, will ask for a name";
+    case "guest":
+      return "guest (no MSISDN, nothing saved)";
+    case "error":
+      return `lookup failed (${player.message})`;
+  }
 }
 
 // Plane icon from the design prototype (i-plane)

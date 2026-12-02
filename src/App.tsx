@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router";
 import Start from "./Start";
+import Username from "./Username";
 import { captureMsisdn, type MsisdnStatus } from "./lib/cdsdk";
 import {
   QUESTION_COLUMNS,
@@ -8,9 +9,11 @@ import {
   type QuizQuestionRow,
 } from "./lib/questions";
 import { getSupabaseClient } from "./lib/supabase";
+import { createUser, findUserByMsisdn, type PlayerStatus } from "./lib/users";
 
 export type AppOutletContext = {
   msisdn: MsisdnStatus;
+  player: PlayerStatus;
   questions: QuizQuestionRow[];
   isLoading: boolean;
   loadError: string | null;
@@ -23,17 +26,59 @@ function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasStarted, setHasStarted] = useState(false);
   const [msisdn, setMsisdn] = useState<MsisdnStatus>({ state: "loading" });
+  const [player, setPlayer] = useState<PlayerStatus>({ state: "waiting" });
 
-  // Capture the customer's number from the CDSDK once, when the app opens
+  // Asks Supabase whether this MSISDN is already a player, and records the answer.
+  // `isCurrent` lets the caller ignore the answer if the screen has gone away.
+  async function lookUpPlayer(number: string, isCurrent: () => boolean = () => true) {
+    setPlayer({ state: "checking" });
+    try {
+      const user = await findUserByMsisdn(number);
+      if (!isCurrent()) return;
+      // Found -> returning player. Not found -> new player who must pick a name.
+      setPlayer(user ? { state: "registered", user } : { state: "new" });
+    } catch (error) {
+      if (!isCurrent()) return;
+      setPlayer({
+        state: "error",
+        message: error instanceof Error ? error.message : "Unable to load your profile.",
+      });
+    }
+  }
+
+  // When the app opens: 1) get the MSISDN from the CDSDK,
+  // 2) if we got one, check Supabase for an existing player with that number.
   useEffect(() => {
     let isMounted = true;
+    const isCurrent = () => isMounted;
+
     void captureMsisdn().then((status) => {
-      if (isMounted) setMsisdn(status);
+      if (!isMounted) return;
+      setMsisdn(status);
+
+      if (status.state === "captured") {
+        void lookUpPlayer(status.msisdn, isCurrent);
+      } else {
+        // No MSISDN means we can't identify or save the player: play as a guest
+        setPlayer({ state: "guest" });
+      }
     });
+
     return () => {
-      isMounted = false;
+      isMounted = false; // stops a late reply updating an unmounted App
     };
   }, []);
+
+  // Called by the username screen. Creates the player's row in "quizusers"
+  // (Supabase sets points and streak to 0), then marks them as registered.
+  // If it fails, the error goes back to the username screen to show.
+  async function registerPlayer(name: string) {
+    if (msisdn.state !== "captured") {
+      throw new Error("We couldn't read your number, so your name can't be saved.");
+    }
+    const user = await createUser(msisdn.msisdn, name);
+    setPlayer({ state: "registered", user });
+  }
 
   useEffect(() => {
     let isMounted = true;
@@ -85,12 +130,59 @@ function App() {
     setQuestions((current) => [...current, data]);
   }
 
+  // 1) Everyone sees the start page first
   if (!hasStarted) {
-    return <Start msisdn={msisdn} onStart={() => setHasStarted(true)} />;
+    return (
+      <Start msisdn={msisdn} player={player} onStart={() => setHasStarted(true)} />
+    );
   }
 
+  // 2) After pressing start, we may still be waiting on the CDSDK or Supabase
+  if (player.state === "waiting" || player.state === "checking") {
+    return (
+      <main>
+        <header className="screen-header">
+          <h1>Welcome!</h1>
+        </header>
+        <div className="sheet">
+          <p role="status">Loading your profile...</p>
+        </div>
+      </main>
+    );
+  }
+
+  // 3) A first-time player picks a name, which creates their Supabase row
+  if (player.state === "new") {
+    return <Username onSubmit={registerPlayer} />;
+  }
+
+  // 4) The lookup failed (e.g. no connection): let them retry it
+  if (player.state === "error") {
+    return (
+      <main>
+        <header className="screen-header">
+          <h1>Welcome!</h1>
+        </header>
+        <div className="sheet">
+          <p role="alert">Could not load your profile: {player.message}</p>
+          <button
+            className="btn btn--primary"
+            type="button"
+            onClick={() => {
+              if (msisdn.state === "captured") void lookUpPlayer(msisdn.msisdn);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  // 5) Registered players (and guests without an MSISDN) go on to the quiz
   const context: AppOutletContext = {
     msisdn,
+    player,
     questions,
     isLoading,
     loadError,

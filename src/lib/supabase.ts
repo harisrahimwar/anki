@@ -33,6 +33,34 @@ type Database = {
         };
         Relationships: [];
       };
+      // Players: one row per customer, matched by their MSISDN
+      quizusers: {
+        Row: {
+          id: number;
+          msisdn: number; // numeric column in Supabase
+          name: string;
+          points: number;
+          streak: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          msisdn: number;
+          name: string;
+          points?: number; // defaults to 0 in Supabase
+          streak?: number; // defaults to 0 in Supabase
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          msisdn?: number;
+          name?: string;
+          points?: number;
+          streak?: number;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

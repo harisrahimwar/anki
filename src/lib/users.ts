@@ -1,0 +1,69 @@
+import { getSupabaseClient } from "./supabase";
+
+// One player, as stored in the Supabase "quizusers" table
+export type QuizUser = {
+  id: number;
+  msisdn: number; // numeric column, so Supabase sends it back as a number
+  name: string;
+  points: number;
+  streak: number;
+  created_at: string;
+};
+
+// Columns we read back from Supabase (kept in one place so every query matches)
+const USER_COLUMNS = "id, msisdn, name, points, streak, created_at";
+
+// The "msisdn" column is numeric, so the number must be sent as a number.
+// This strips spaces, "+" signs and dashes first, e.g. "+60 12-345 6789" -> 60123456789.
+// (Phone numbers are well under JavaScript's safe-integer limit, so no digits are lost.)
+export function toMsisdnNumber(msisdn: string): number {
+  const digits = msisdn.replace(/\D/g, "");
+  if (!digits) throw new Error(`"${msisdn}" is not a valid MSISDN.`);
+  return Number(digits);
+}
+
+// Looks up the player with this MSISDN.
+// Returns the player if they've registered before, or null if they're new.
+export async function findUserByMsisdn(msisdn: string): Promise<QuizUser | null> {
+  const { data, error } = await getSupabaseClient()
+    .from("quizusers")
+    .select(USER_COLUMNS)
+    .eq("msisdn", toMsisdnNumber(msisdn)) // WHERE msisdn = <digits>
+    .limit(1) // if duplicates ever exist, just take the first
+    .maybeSingle() // one row -> that row, no rows -> null (instead of an error)
+    .returns<QuizUser | null>();
+
+  if (error) throw error;
+  return data;
+}
+
+// Registers a new player with their MSISDN and chosen name.
+// points and streak aren't sent: Supabase fills them in with their default of 0.
+// Returns the saved row, so the app gets the new id and the starting values.
+export async function createUser(msisdn: string, name: string): Promise<QuizUser> {
+  const { data, error } = await getSupabaseClient()
+    .from("quizusers")
+    .insert({ msisdn: toMsisdnNumber(msisdn), name: name.trim() })
+    .select(USER_COLUMNS) // ask Supabase to send back the row it just created
+    .single() // exactly one row was inserted
+    .returns<QuizUser>();
+
+  if (error) throw error;
+  if (!data) throw new Error("Supabase returned no saved user.");
+  return data;
+}
+
+// Where the app is in working out who the player is:
+//   waiting    - still waiting for the CDSDK to give us the MSISDN
+//   checking   - asking Supabase whether this MSISDN is already registered
+//   registered - found (or just created) in "quizusers"
+//   new        - MSISDN not in "quizusers" yet, so we must ask for a name
+//   guest      - no MSISDN (e.g. a normal browser), so nothing can be saved
+//   error      - the Supabase lookup or save failed
+export type PlayerStatus =
+  | { state: "waiting" }
+  | { state: "checking" }
+  | { state: "registered"; user: QuizUser }
+  | { state: "new" }
+  | { state: "guest" }
+  | { state: "error"; message: string };

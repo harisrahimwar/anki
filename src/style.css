@@ -607,3 +607,32 @@ button {
   color: var(--text-secondary);
   font: 700 12px/18px var(--font-family-body);
 }
+
+/* =====================================================================
+   Username prompt (first visit)
+   ===================================================================== */
+.username-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.username-form__title,
+.username-form__body,
+.username-form [role="alert"] {
+  margin: 0;
+}
+
+.username-form__title {
+  font: 700 22px/30px var(--font-family-heading);
+}
+
+.username-form__body {
+  color: var(--text-secondary);
+  font: 400 16px/22px var(--font-family-body);
+}
+
+.username-form [role="alert"] {
+  color: var(--text-error);
+  font: 400 14px/20px var(--font-family-body);
+}
