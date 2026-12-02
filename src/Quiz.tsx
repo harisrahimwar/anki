@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router";
 import { ChevronIcon, type AppOutletContext } from "./App";
+import { calculatePoints, type PointsAward } from "./lib/points";
 import type { QuizQuestionRow } from "./lib/questions";
 
 const QUESTIONS_PER_ROUND = 5;
 const LETTERS = ["A", "B", "C", "D"];
+
+// Where saving this round's points has got to (shown on the results screen)
+type SaveStatus =
+  | { state: "saving" }
+  | { state: "saved"; newTotal: number }
+  | { state: "guest" } // no MSISDN, so nothing was saved
+  | { state: "error"; message: string };
 
 // Fisher–Yates shuffle (returns a new array)
 function shuffle<T>(items: T[]): T[] {
@@ -31,13 +39,16 @@ function buildRound(pool: QuizQuestionRow[]): QuizQuestionRow[] {
 }
 
 function Quiz() {
-  const { questions: pool, isLoading, loadError } =
+  const { questions: pool, isLoading, loadError, player, onAwardPoints } =
     useOutletContext<AppOutletContext>();
   const [questions, setQuestions] = useState<QuizQuestionRow[]>([]);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [isFinished, setIsFinished] = useState(false);
+  // Points earned this round, and whether they've been saved to Supabase
+  const [award, setAward] = useState<PointsAward | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
 
   // Build the first round once the questions have loaded from Supabase
   useEffect(() => {
@@ -55,9 +66,29 @@ function Quiz() {
     if (optionIndex === current.answerIndex) setScore((s) => s + 1);
   }
 
+  // Sends this round's points to Supabase (through App) and records the outcome
+  async function savePoints(earned: number) {
+    setSaveStatus({ state: "saving" });
+    try {
+      const newTotal = await onAwardPoints(earned);
+      setSaveStatus(newTotal === null ? { state: "guest" } : { state: "saved", newTotal });
+    } catch (error) {
+      setSaveStatus({
+        state: "error",
+        message: error instanceof Error ? error.message : "Unable to save your points.",
+      });
+    }
+  }
+
   function next() {
     if (isLast) {
+      // Every question is answered: the quiz is complete, so work out the points
+      // and save them. This runs from the button press (not an effect), so the
+      // points are only ever awarded once per round.
+      const earned = calculatePoints(score, questions.length);
+      setAward(earned);
       setIsFinished(true);
+      void savePoints(earned.total);
       return;
     }
     setIndex((i) => i + 1);
@@ -70,6 +101,8 @@ function Quiz() {
     setSelected(null);
     setScore(0);
     setIsFinished(false);
+    setAward(null);
+    setSaveStatus(null);
   }
 
   return (
@@ -79,7 +112,14 @@ function Quiz() {
           <span className="quiz-header__eyebrow">QUIZ</span>
           <h1>General Trivia</h1>
         </div>
-        <Link className="header-link quiz-header__link" to="/admin">
+        {/* The player's saved Spark Points total (comes from "quizusers") */}
+        {player.state === "registered" && (
+          <span className="points-pill" aria-label={`${player.user.points} Spark Points`}>
+            <SparkIcon />
+            {player.user.points}
+          </span>
+        )}
+        <Link className="header-link" to="/admin">
           Admin
         </Link>
       </header>
@@ -101,6 +141,40 @@ function Quiz() {
             <p className="quiz-result__body">
               You got {score} of {questions.length} questions right.
             </p>
+
+            {/* Points breakdown for this round */}
+            {award && (
+              <div className="points-award">
+                {award.lines.map((line) => (
+                  <div className="points-award__row" key={line.label}>
+                    <span>{line.label}</span>
+                    <span>+{line.points}</span>
+                  </div>
+                ))}
+                <div className="points-award__row points-award__row--total">
+                  <span>Spark Points earned</span>
+                  <span>+{award.total}</span>
+                </div>
+                <p className="points-award__status" role="status">
+                  {saveStatus?.state === "saving" && "Saving your points..."}
+                  {saveStatus?.state === "saved" &&
+                    `Saved! You now have ${saveStatus.newTotal} Spark Points.`}
+                  {saveStatus?.state === "guest" &&
+                    "Playing as a guest, so these points weren't saved."}
+                  {saveStatus?.state === "error" &&
+                    `Couldn't save your points: ${saveStatus.message}`}
+                </p>
+                {saveStatus?.state === "error" && (
+                  <button
+                    className="btn btn--secondary"
+                    type="button"
+                    onClick={() => void savePoints(award.total)}
+                  >
+                    Try saving again
+                  </button>
+                )}
+              </div>
+            )}
             <div className="quiz-result__actions">
               <button className="btn btn--primary" type="button" onClick={playAgain}>
                 Play again
@@ -196,6 +270,15 @@ function resultTitle(score: number, total: number) {
   if (score >= total - 1) return "So close!";
   if (score >= Math.ceil(total / 2)) return "Nice work!";
   return "Good try!";
+}
+
+// Small spark icon for the points pill
+function SparkIcon() {
+  return (
+    <svg className="icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
+    </svg>
+  );
 }
 
 // Check and close icons from the design prototype (i-check / i-x)

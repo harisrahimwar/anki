@@ -590,8 +590,53 @@ button {
   align-items: center;
 }
 
-.quiz-header__link {
-  margin-left: auto;
+/* Spark Points total in the quiz header (yellow on navy, like the prototype's links) */
+.points-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  padding: var(--spacing-1) var(--spacing-3);
+  border-radius: var(--radius-full);
+  background: var(--navy-blue-400);
+  color: var(--digi-yellow-500);
+  font: 700 14px/20px var(--font-family-body);
+}
+
+/* Push the points pill and Admin link to the right of the header */
+.quiz-header__title {
+  margin-right: auto;
+}
+
+/* Points breakdown on the results screen */
+.points-award {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4);
+  background: var(--bright-blue-25);
+  border-radius: var(--radius-xl);
+  text-align: left;
+}
+
+.points-award__row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font: 400 14px/20px var(--font-family-body);
+}
+
+.points-award__row--total {
+  padding-top: var(--spacing-2);
+  border-top: 1px solid var(--bright-blue-50);
+  color: var(--text-brand-primary);
+  font: 700 16px/22px var(--font-family-body);
+}
+
+.points-award__status {
+  margin: 0;
+  color: var(--text-tertiary);
+  font: 400 12px/18px var(--font-family-body);
 }
 
 .quiz-feedback__meta {

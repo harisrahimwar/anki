@@ -53,6 +53,36 @@ export async function createUser(msisdn: string, name: string): Promise<QuizUser
   return data;
 }
 
+// Adds `earned` points to a player's total in "quizusers" and returns the updated row.
+// It reads the player's current points from Supabase first (not the copy the app
+// already has), so points added in another session or tab aren't overwritten.
+// Note: two saves at the exact same moment could still clash; a Supabase function
+// that does "points = points + earned" in one step would fix that later.
+export async function addPoints(userId: number, earned: number): Promise<QuizUser> {
+  const client = getSupabaseClient();
+
+  // 1) Read the latest total
+  const { data: latest, error: readError } = await client
+    .from("quizusers")
+    .select("points")
+    .eq("id", userId)
+    .single();
+  if (readError) throw readError;
+
+  // 2) Save the new total and get the whole updated row back
+  const { data, error } = await client
+    .from("quizusers")
+    .update({ points: latest.points + earned })
+    .eq("id", userId) // only this player's row
+    .select(USER_COLUMNS)
+    .single()
+    .returns<QuizUser>();
+
+  if (error) throw error;
+  if (!data) throw new Error("Supabase returned no updated player.");
+  return data;
+}
+
 // TESTING ONLY: deletes every row in "quizusers" (all players, points and streaks).
 // Supabase refuses a delete with no filter, so we match every row with "id >= 0".
 // Returns how many players were deleted.

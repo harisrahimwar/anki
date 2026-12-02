@@ -10,6 +10,7 @@ import {
 } from "./lib/questions";
 import { getSupabaseClient } from "./lib/supabase";
 import {
+  addPoints,
   createUser,
   deleteAllUsers,
   findUserByMsisdn,
@@ -24,6 +25,9 @@ export type AppOutletContext = {
   loadError: string | null;
   onAdd: (question: NewQuizQuestion) => Promise<void>;
   onResetUsers: () => Promise<number>; // testing only: empties "quizusers"
+  // Saves points for the signed-in player. Returns their new total,
+  // or null for a guest (no MSISDN, so there's nowhere to save them).
+  onAwardPoints: (earned: number) => Promise<number | null>;
 };
 
 function App() {
@@ -136,6 +140,15 @@ function App() {
     setQuestions((current) => [...current, data]);
   }
 
+  // Called by the quiz when a round is finished. Adds the points in Supabase,
+  // then keeps the updated row so every screen shows the new total.
+  async function awardPoints(earned: number) {
+    if (player.state !== "registered") return null; // guests can't save points
+    const updated = await addPoints(player.user.id, earned);
+    setPlayer({ state: "registered", user: updated });
+    return updated.points;
+  }
+
   // TESTING ONLY (Admin page): deletes every player in "quizusers", then
   // checks the current number again. Our own row is gone too, so this turns
   // us back into a "new" player who will be asked for a name next time.
@@ -205,6 +218,7 @@ function App() {
     loadError,
     onAdd: addQuestion,
     onResetUsers: resetUsers,
+    onAwardPoints: awardPoints,
   };
 
   return <Outlet context={context} />;
