@@ -11,7 +11,7 @@ const LETTERS = ["A", "B", "C", "D"];
 // Where saving this round's points has got to (shown on the results screen)
 type SaveStatus =
   | { state: "saving" }
-  | { state: "saved"; newTotal: number }
+  | { state: "saved"; points: number; streak: number } // the player's new totals
   | { state: "guest" } // no MSISDN, so nothing was saved
   | { state: "error"; message: string };
 
@@ -40,7 +40,7 @@ function buildRound(pool: QuizQuestionRow[]): QuizQuestionRow[] {
 }
 
 function Quiz() {
-  const { questions: pool, isLoading, loadError, player, onAwardPoints } =
+  const { questions: pool, isLoading, loadError, player, onCompleteQuiz } =
     useOutletContext<AppOutletContext>();
   const [questions, setQuestions] = useState<QuizQuestionRow[]>([]);
   const [index, setIndex] = useState(0);
@@ -67,12 +67,17 @@ function Quiz() {
     if (optionIndex === current.answerIndex) setScore((s) => s + 1);
   }
 
-  // Sends this round's points to Supabase (through App) and records the outcome
+  // Saves the finished quiz to Supabase (through App): adds this round's points
+  // and +1 to the streak, then records the outcome for the results screen
   async function savePoints(earned: number) {
     setSaveStatus({ state: "saving" });
     try {
-      const newTotal = await onAwardPoints(earned);
-      setSaveStatus(newTotal === null ? { state: "guest" } : { state: "saved", newTotal });
+      const updated = await onCompleteQuiz(earned);
+      setSaveStatus(
+        updated === null
+          ? { state: "guest" }
+          : { state: "saved", points: updated.points, streak: updated.streak },
+      );
     } catch (error) {
       setSaveStatus({
         state: "error",
@@ -157,11 +162,11 @@ function Quiz() {
                   <span>+{award.total}</span>
                 </div>
                 <p className="points-award__status" role="status">
-                  {saveStatus?.state === "saving" && "Saving your points..."}
+                  {saveStatus?.state === "saving" && "Saving your progress..."}
                   {saveStatus?.state === "saved" &&
-                    `Saved! You now have ${saveStatus.newTotal} Spark Points.`}
+                    `Saved! You now have ${saveStatus.points} Spark Points and a ${saveStatus.streak}-quiz streak.`}
                   {saveStatus?.state === "guest" &&
-                    "Playing as a guest, so these points weren't saved."}
+                    "Playing as a guest, so your points and streak weren't saved."}
                   {saveStatus?.state === "error" &&
                     `Couldn't save your points: ${saveStatus.message}`}
                 </p>

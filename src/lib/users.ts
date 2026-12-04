@@ -53,26 +53,35 @@ export async function createUser(msisdn: string, name: string): Promise<QuizUser
   return data;
 }
 
-// Adds `earned` points to a player's total in "quizusers" and returns the updated row.
-// It reads the player's current points from Supabase first (not the copy the app
-// already has), so points added in another session or tab aren't overwritten.
+// Records a finished quiz for a player and returns their updated row:
+//   points -> points + earned   (Spark Points for this round)
+//   streak -> streak + 1        (simple counter: +1 for every completed quiz)
+// Both change in ONE update, so points and streak can't get out of step.
+// It reads the current values from Supabase first (not the copy the app already
+// has), so progress saved in another session or tab isn't overwritten.
 // Note: two saves at the exact same moment could still clash; a Supabase function
-// that does "points = points + earned" in one step would fix that later.
-export async function addPoints(userId: number, earned: number): Promise<QuizUser> {
+// that does "points = points + earned, streak = streak + 1" in one step would fix that.
+export async function recordQuizCompletion(
+  userId: number,
+  earned: number,
+): Promise<QuizUser> {
   const client = getSupabaseClient();
 
-  // 1) Read the latest total
+  // 1) Read the latest points and streak
   const { data: latest, error: readError } = await client
     .from("quizusers")
-    .select("points")
+    .select("points, streak")
     .eq("id", userId)
     .single();
   if (readError) throw readError;
 
-  // 2) Save the new total and get the whole updated row back
+  // 2) Save both new values and get the whole updated row back
   const { data, error } = await client
     .from("quizusers")
-    .update({ points: latest.points + earned })
+    .update({
+      points: latest.points + earned,
+      streak: latest.streak + 1,
+    })
     .eq("id", userId) // only this player's row
     .select(USER_COLUMNS)
     .single()

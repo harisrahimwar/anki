@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-02** — covers everything up to commit `a5b3d48` ("Point system") plus the Home page.
+> Last updated: **2026-12-02** — covers everything up to commit `b42d56d` ("Testing: Reset Points Button") plus the simple streak counter.
 
 ## Contents
 
@@ -153,7 +153,7 @@ flowchart TD
 
 **Key design points**
 
-- **`App.tsx` owns all shared state:** the MSISDN, the player, and the question bank. Pages never call Supabase directly. They call functions that `App` passes down (`onAdd`, `onAwardPoints`, `onResetUsers`), so `App`'s copy of the data stays current.
+- **`App.tsx` owns all shared state:** the MSISDN, the player, and the question bank. Pages never call Supabase directly. They call functions that `App` passes down (`onAdd`, `onCompleteQuiz`, `onResetUsers`), so `App`'s copy of the data stays current.
 - **Supabase code lives in `src/lib/`:** each file exports plain async functions that throw on error. The UI catches the errors and shows a message.
 - **The client is created once:** `getSupabaseClient()` builds a single Supabase client the first time it's called and reuses it.
 - **Status values describe each async process.** For example, `MsisdnStatus` and `PlayerStatus` are TypeScript *discriminated unions*: a value is one of several states, each with its own fields. So the UI can't, for example, read `player.user` unless the state is `"registered"`.
@@ -203,7 +203,7 @@ The MSISDN capture and the player lookup run **in the background while the start
 | Loading profile | inline in `App.tsx` | Start pressed while the player is `waiting` or `checking` | Placeholder text |
 | Username | `Username.tsx` | Player is `new` | Name input (2–20 characters) → creates the `quizusers` row |
 | Profile error | inline in `App.tsx` | Player is `error` | Error message + Try again |
-| Home | `Home.tsx` | `/`, player is `registered` or `guest` | Header: "WELCOME BACK" + name (guests: "WELCOME" / "Guest") and an Admin link. Two stat cards: Spark Points and Day streak (guests see "–" and a note). "Take the Daily Quiz!" goes to `/quiz` |
+| Home | `Home.tsx` | `/`, player is `registered` or `guest` | Header: "WELCOME BACK" + name (guests: "WELCOME" / "Guest") and an Admin link. Two stat cards: Spark Points and Day streak (guests see "–" and a note). "Take the Daily Quiz!" goes to `/quiz`. "Reset Points" (testing) |
 | Quiz | `Quiz.tsx` | `/quiz` | 5-question round, results, points. Back button and "Back to home" return to `/` |
 | Admin | `Admin.tsx` | `/admin`, after the start gate | Add a question, question table, "Reset all players". "Back to home" link |
 
@@ -251,7 +251,7 @@ Pages read it with `useOutletContext<AppOutletContext>()`.
 | `questions` | `QuizQuestionRow[]` | Quiz (question bank), Admin (table, category suggestions) |
 | `isLoading` / `loadError` | `boolean` / `string \| null` | Quiz, Admin |
 | `onAdd(question)` | `(NewQuizQuestion) => Promise<void>` | Admin form |
-| `onAwardPoints(earned)` | `(number) => Promise<number \| null>` | Quiz results; returns the new total, or `null` for a guest |
+| `onCompleteQuiz(earned)` | `(number) => Promise<QuizUser \| null>` | Quiz results. Adds the points and +1 streak; returns the updated player row, or `null` for a guest |
 | `onResetUsers()` | `() => Promise<number>` | Admin testing tools; returns the number of players deleted |
 
 ---
@@ -282,8 +282,9 @@ All calls go through `@supabase/supabase-js`, which sends HTTPS requests to `{VI
 | 2 | `addQuestion` (App.tsx) | `.from("quizquestions").insert(q).select(QUESTION_COLUMNS).single()` | `POST /rest/v1/quizquestions` (`Prefer: return=representation`) | Admin form submit |
 | 3 | `findUserByMsisdn` (users.ts) | `.from("quizusers").select(USER_COLUMNS).eq("msisdn", n).limit(1).maybeSingle()` | `GET /rest/v1/quizusers?select=…&msisdn=eq.{n}&limit=1` | After the MSISDN is captured; Try again; after a reset |
 | 4 | `createUser` (users.ts) | `.from("quizusers").insert({msisdn, name}).select(USER_COLUMNS).single()` | `POST /rest/v1/quizusers` | Username screen submit |
-| 5a | `addPoints` step 1 (users.ts) | `.from("quizusers").select("points").eq("id", id).single()` | `GET /rest/v1/quizusers?select=points&id=eq.{id}` | Quiz finished (registered players only) |
-| 5b | `addPoints` step 2 (users.ts) | `.from("quizusers").update({points}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` | Straight after 5a |
+| 5a | `recordQuizCompletion` step 1 (users.ts) | `.from("quizusers").select("points, streak").eq("id", id).single()` | `GET /rest/v1/quizusers?select=points,streak&id=eq.{id}` | Quiz finished (registered players only) |
+| 5b | `recordQuizCompletion` step 2 (users.ts) | `.from("quizusers").update({points, streak}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` (body `{points, streak}`) | Straight after 5a |
+| 7 | `resetPoints` (users.ts) | `.from("quizusers").update({points: 0, streak: 0}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` | Home "Reset Points" button (**testing**) |
 | 6 | `deleteAllUsers` (users.ts) | `.from("quizusers").delete().gte("id", 0).select("id")` | `DELETE /rest/v1/quizusers?id=gte.0` | Admin "Reset all players" (testing) |
 
 **Error handling:** every Supabase call returns `{ data, error }`. The `lib` functions `throw error`. The caller catches it and stores the message (for example, `PlayerStatus.error`, the quiz `SaveStatus.error`, or the Admin `saveError` / `resetMessage`).
@@ -321,7 +322,7 @@ Typed in `src/lib/supabase.ts` (`Database` type). **If you change a table in Sup
 | `msisdn` | **numeric** | Stored as a number: `+60 12-345 6789` → `60123456789`. **Leading zeros are lost.** |
 | `name` | text | Display name, 2–20 characters (checked in the app) |
 | `points` | number (real) | Spark Points total. Supabase default 0 |
-| `streak` | number (bigint) | Default 0. **Not used yet** |
+| `streak` | number (bigint) | Default 0. **Simple counter:** +1 for every completed quiz (not yet tied to calendar days) |
 | `created_at` | timestamp | |
 
 ### Permissions needed (row-level security)
@@ -368,7 +369,8 @@ With the publishable key, the app needs these permissions:
 | `toMsisdnNumber(msisdn)` | Strips non-digits and returns a `number`. Throws if no digits are left. |
 | `findUserByMsisdn(msisdn)` | Returns the `QuizUser` or `null` (API call 3) |
 | `createUser(msisdn, name)` | Inserts a player (points and streak use their defaults) and returns the new row (API call 4) |
-| `addPoints(userId, earned)` | Reads the current points, writes `current + earned`, and returns the updated row (API calls 5a, 5b) |
+| `recordQuizCompletion(userId, earned)` | Reads the current points and streak, writes `points + earned` and `streak + 1` in **one** update, and returns the updated row (API calls 5a, 5b) |
+| `resetPoints(userId)` | **Testing only.** Sets `points` and `streak` to 0 (API call 7). It doesn't update `App`'s copy of the player, so the screen shows the old values until the app reloads. |
 | `deleteAllUsers()` | **Testing only.** Deletes every player and returns the count (API call 6) |
 | *(type)* `PlayerStatus` | See [§7](#7-state-model) |
 
@@ -390,7 +392,7 @@ With the publishable key, the app needs these permissions:
 | `lookUpPlayer(number, isCurrent?)` | Sets `checking`, then `registered`, `new` or `error` |
 | `registerPlayer(name)` | Used by the Username screen. `createUser()`, then `registered`. Throws if there's no MSISDN. |
 | `addQuestion(question)` | Used by Admin. API call 2, then adds the row to `questions`. |
-| `awardPoints(earned)` | Used by Quiz. Returns `null` for non-registered players; otherwise `addPoints()`, updates `player`, and returns the new total. |
+| `completeQuiz(earned)` | Used by Quiz (`onCompleteQuiz`). Returns `null` for non-registered players; otherwise `recordQuizCompletion()`, updates `player` (so Home and the points pill refresh), and returns the updated row. |
 | `resetUsers()` | Used by Admin (testing). `deleteAllUsers()`, then looks up the current number again (so the player becomes `new`). |
 | `ChevronIcon` (exported) | Chevron SVG used by Quiz and Admin |
 
@@ -403,7 +405,7 @@ With the publishable key, the app needs these permissions:
 | `buildRound(pool)` | Shuffles the question bank, takes 5, shuffles each question's options and remaps `answerIndex` ([§11](#11-game-logic)) |
 | `choose(optionIndex)` | Locks the answer (one tap per question); adds 1 to `score` if correct |
 | `next()` | Moves to the next question. On the last question it calls `calculatePoints`, shows the results and calls `savePoints` |
-| `savePoints(earned)` | Calls `onAwardPoints` and sets `SaveStatus` (`saving` / `saved` / `guest` / `error`) |
+| `savePoints(earned)` | Calls `onCompleteQuiz` and sets `SaveStatus` (`saving` / `saved {points, streak}` / `guest` / `error`). Results text: "Saved! You now have N Spark Points and a N-quiz streak." |
 | `playAgain()` | Builds a new round and resets the round state |
 | `resultTitle(score, total)` | "Perfect score!" / "So close!" / "Nice work!" / "Good try!" |
 | UI | Header with a back button to Home and the ⚡ points pill (registered players only); progress bar; options A–D; feedback box with the correct answer, category and difficulty; results with the points breakdown, "Play again" and "Back to home". Leaving the quiz throws away the current round; coming back starts a new one. |
@@ -416,6 +418,7 @@ With the publishable key, the app needs these permissions:
 | Header | Eyebrow "WELCOME BACK" / "WELCOME", name or "Guest" (long names are cut off with "…"), Admin link |
 | Stat cards | `user.points` (Spark Points) and `user.streak` (Day streak), or "–" for guests. Values come from the `quizusers` row loaded at start-up and updated after each quiz. No extra API call. |
 | CTA | "Take the Daily Quiz!" → `navigate("/quiz")` |
+| Reset Points (testing) | Calls `resetPoints(user?.id ?? 0)` directly (added in `b42d56d`). Remove before launch. |
 
 ### `src/icons.tsx`
 
@@ -480,7 +483,13 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 
 **When points are awarded:** in `next()`, when "See results" is pressed on the last question. This is a click handler, not a `useEffect`, so React StrictMode's double-run of effects can't award the points twice.
 
-**Saving:** `onAwardPoints` → `App.awardPoints` → `addPoints` (read, then write). The header pill updates from the returned row. Guests get the breakdown but nothing is saved.
+**Saving:** `onCompleteQuiz` → `App.completeQuiz` → `recordQuizCompletion` (read, then write points **and** streak together). Home and the header pill update from the returned row. Guests get the breakdown but nothing is saved.
+
+### Streak (simple counter)
+
+- **+1 for every completed quiz**, in the same database update as the points. Points are only saved when the round is finished, so leaving halfway doesn't count.
+- It is **not** a calendar-day streak yet. Playing 3 times in one day gives a streak of 3, and missing a day doesn't reset it. Home still labels it "Day streak".
+- A real daily streak needs daily attempt tracking. That design is on hold: a `quizattempts` table with one row per player per Malaysia-time day, enforced by a unique rule.
 
 **Persistence:** points are stored only in Supabase. On every app start, `findUserByMsisdn` loads the latest total.
 
@@ -509,6 +518,7 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 
 | Where | What |
 |---|---|
+| Home | **Reset Points**: sets the current player's points and streak to 0 (reload to see it) |
 | Start page | `MSISDN: …` line (CDSDK result) and `Player: …` line (lookup result, e.g. `Haris (id 1, 13 pts, streak 0)`) |
 | Admin → Testing tools | **Reset all players**: asks for confirmation, then deletes every `quizusers` row |
 | Console | `[cdsdk] getUserInfo:` with the SDK's full response |
@@ -546,7 +556,8 @@ npx tsc -b
 | 1 | The publishable key is in the browser bundle, and the tables allow public read/write | Anyone can read every player (MSISDNs, points), change points, or delete players | Move writes to Supabase Edge Functions or RPCs that check the user; tighten the security rules (row-level security) |
 | 2 | The Admin page has no authentication | Anyone can add questions or reset players | Add admin authentication; remove the testing tools before launch |
 | 3 | Unlimited "Play again" | Players can farm points | Rule 1: one attempt per day (not built yet) |
-| 4 | `addPoints` reads, then writes (two steps) | Two saves at the same moment could lose points | A Supabase function doing `points = points + earned` in one step |
+| 4 | `recordQuizCompletion` reads, then writes (two steps) | Two saves at the same moment could lose points or a streak count | A Supabase function doing `points = points + earned, streak = streak + 1` in one step |
+| 10 | The streak counts quizzes, not days | Replaying raises the streak; missing a day doesn't reset it | Daily attempt tracking (designed, on hold) |
 | 5 | No unique rule on `quizusers.msisdn` | Duplicate players are possible (for example, a double submit) | Add a unique rule in Supabase |
 | 6 | `msisdn` is numeric | Leading zeros are dropped | Change the column to `text` if the SDK can return numbers starting with 0 |
 | 7 | `idNumber` is assumed to be the MSISDN | It might be a different identifier | Confirm against the real `getUserInfo()` response |
@@ -570,8 +581,8 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2. Answer can't be changed | ✅ | Options lock after the first tap |
 | 2. Unanswered = incorrect | ❌ Not started | Needs the timer |
 | 3. Complete = 5, correct = 2 each, perfect = +5 | ✅ | `src/lib/points.ts` |
-| 3. 3-day streak +10, 7-day streak +30 | ❌ Not started | `streak` column exists, not used |
-| 4. Daily streaks | ❌ Not started | |
+| 3. 3-day streak +10, 7-day streak +30 | ❌ Not started | Needs the daily streak first |
+| 4. Daily streaks | ⚠️ Partly | Simple counter: +1 per completed quiz. No calendar-day logic or reset yet |
 | 5. Rewards and redemption | ❌ Not started | |
 | 6. Fair play | ❌ Not started | See [§14](#14-security-notes-and-known-limitations) |
 
@@ -591,4 +602,6 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-02 | `5b4ee6f` | Admin testing tool: Reset all players |
 | 2026-12-02 | `a5b3d48` | Spark Points: calculated on completion, saved to `quizusers.points`, shown in the header |
 | 2026-12-02 | — | This technical documentation added |
-| 2026-12-02 | — | Home page (`/`): name, Spark Points, streak, "Take the Daily Quiz!"; quiz moved to `/quiz`; shared `icons.tsx` |
+| 2026-12-02 | `c8982ad` | Home page (`/`): name, Spark Points, streak, "Take the Daily Quiz!"; quiz moved to `/quiz`; shared `icons.tsx` |
+| 2026-12-02 | `b42d56d` | Testing: "Reset Points" button on Home (`resetPoints`) |
+| 2026-12-02 | — | Simple streak counter: +1 per completed quiz, saved with the points (`recordQuizCompletion`) |
