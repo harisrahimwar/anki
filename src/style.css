@@ -810,3 +810,42 @@ button {
   color: var(--text-secondary);
   font: 400 14px/20px var(--font-family-body);
 }
+
+/* =====================================================================
+   Popup — small centred message over a dimmed backdrop (Home)
+   ===================================================================== */
+.popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-6);
+  background: rgba(0, 13, 51, 0.6);
+}
+
+.popup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  width: 100%;
+  max-width: 340px;
+  padding: var(--spacing-6);
+  border-radius: var(--border-radius-container);
+  background: var(--white);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.popup__title {
+  margin: 0;
+  color: var(--navy-blue-500);
+  font: 700 20px/28px var(--font-family-heading);
+}
+
+.popup__text {
+  margin: 0 0 var(--spacing-2);
+  color: var(--text-secondary);
+  font: 400 14px/20px var(--font-family-body);
+}

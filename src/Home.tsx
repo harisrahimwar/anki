@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
 import { FlameIcon, SparkIcon } from "./icons";
@@ -11,6 +12,20 @@ function Home() {
 
   // Registered players have a saved row; guests (no MSISDN) don't
   const user = player.state === "registered" ? player.user : null;
+
+  // Whether the "already played today" popup is open
+  const [showDoneMessage, setShowDoneMessage] = useState(false);
+
+  // CTA click: start the quiz, unless today's quiz is already done.
+  // A click handler can't display JSX it returns, so instead it flips
+  // state, and the popup below renders because of that state.
+  function startQuiz() {
+    if (user?.day_completed) {
+      setShowDoneMessage(true);
+      return;
+    }
+    navigate("/quiz");
+  }
 
   return (
     <main>
@@ -57,11 +72,33 @@ function Home() {
         {/* Call to action: takes the player to the quiz route */}
         <div className="home__cta">
           <p className="home__cta-text">5 questions. Earn Spark Points for every one you get right.</p>
-          <button className="btn btn--primary" type="button" onClick={() => !user?.day_completed ? navigate("/quiz") : <p>CANNOT TAKE QUIZ!</p>}>
+          <button className="btn btn--primary" type="button" onClick={startQuiz}>
             Take the Daily Quiz!
           </button>
         </div>
       </div>
+
+      {/* Popup: only rendered while showDoneMessage is true.
+          Clicking the dark backdrop or "Got it" closes it. */}
+      {showDoneMessage && (
+        <div className="popup-backdrop" onClick={() => setShowDoneMessage(false)}>
+          <div
+            className="popup"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="popup-title"
+            onClick={(event) => event.stopPropagation()} // clicks inside don't close it
+          >
+            <h2 id="popup-title" className="popup__title">You've played today!</h2>
+            <p className="popup__text">
+              You've already completed today's quiz. Come back tomorrow for a new set of questions.
+            </p>
+            <button className="btn btn--primary" type="button" onClick={() => setShowDoneMessage(false)}>
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

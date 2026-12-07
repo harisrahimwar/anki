@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-02** — covers everything up to commit `b42d56d` ("Testing: Reset Points Button") plus the simple streak counter.
+> Last updated: **2026-12-07** — covers everything up to commit `f2a6017` ("Modify debug buttons") plus the Home "played today" popup.
 
 ## Contents
 
@@ -324,6 +324,7 @@ Typed in `src/lib/supabase.ts` (`Database` type). **If you change a table in Sup
 | `points` | number (real) | Spark Points total. Supabase default 0 |
 | `streak` | number (bigint) | Default 0. **Simple counter:** +1 for every completed quiz (not yet tied to calendar days) |
 | `created_at` | timestamp | |
+| `day_completed` | boolean | Set to true by `recordQuizCompletion`. Home blocks the quiz with a popup while it's true. Not yet reset automatically each day. |
 
 ### Permissions needed (row-level security)
 
@@ -417,8 +418,8 @@ With the publishable key, the app needs these permissions:
 | `Home()` | Reads `player` from the Outlet context. `user` = `player.user` when `registered`, otherwise `null` (guest). |
 | Header | Eyebrow "WELCOME BACK" / "WELCOME", name or "Guest" (long names are cut off with "…"), Admin link |
 | Stat cards | `user.points` (Spark Points) and `user.streak` (Day streak), or "–" for guests. Values come from the `quizusers` row loaded at start-up and updated after each quiz. No extra API call. |
-| CTA | "Take the Daily Quiz!" → `navigate("/quiz")` |
-| Reset Points (testing) | Calls `resetPoints(user?.id ?? 0)` directly (added in `b42d56d`). Remove before launch. |
+| CTA | "Take the Daily Quiz!" calls `startQuiz()`: if `user.day_completed` is true it opens the "You've played today!" popup; otherwise `navigate("/quiz")`. Guests (`user` is null) always go to the quiz. |
+| `showDoneMessage` (state) | `true` while the popup is open. The popup (`.popup-backdrop` > `.popup`, `role="alertdialog"`) closes on "Got it" or a click on the dark backdrop; clicks inside the card are stopped from reaching the backdrop. |
 
 ### `src/icons.tsx`
 
@@ -506,7 +507,7 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 - **Layout:** each screen is a navy `.screen-header` above a white `.sheet` with rounded top corners. Maximum width is 480 px, centred.
 - **Components:**
   - **Buttons:** `.btn` with `--primary`, `--secondary`, `--tertiary`, `--danger`.
-  - **Other:** `.icon-btn`, `.field` inputs, `.stat-card` (Home), `.progress`, `.quiz-option` (with `is-correct` / `is-wrong` / `is-dimmed`), `.quiz-feedback`, `.quiz-result`, `.points-pill`, `.points-award`, `.admin-form`, `.admin-table`, `.admin-testing`, `.username-form`.
+  - **Other:** `.icon-btn`, `.field` inputs, `.stat-card` (Home), `.progress`, `.quiz-option` (with `is-correct` / `is-wrong` / `is-dimmed`), `.quiz-feedback`, `.quiz-result`, `.points-pill`, `.points-award`, `.admin-form`, `.admin-table`, `.admin-testing`, `.username-form`, `.popup-backdrop` / `.popup` (Home's "played today" message).
 - **Additions not in the prototype:** the success and error colours for answer feedback, `.btn--danger`, `.points-pill`, `.points-award`, `.stat-card`, and the spark and flame icons.
 - **Images:** the four start-page images were taken out of the prototype's embedded data into `src/assets/start/*.webp`.
 
@@ -518,7 +519,8 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 
 | Where | What |
 |---|---|
-| Home | **Reset Points**: sets the current player's points and streak to 0 (reload to see it) |
+| Admin → Testing tools | **Reset Points**: sets the current player's points and streak to 0 (reload to see it, because App's `player` copy isn't updated) |
+| Admin → Testing tools | **Reset Day Completed**: sets `day_completed` to false (reload to see it, same reason), plus a "Completed: Yes/No" line |
 | Start page | `MSISDN: …` line (CDSDK result) and `Player: …` line (lookup result, e.g. `Haris (id 1, 13 pts, streak 0)`) |
 | Admin → Testing tools | **Reset all players**: asks for confirmation, then deletes every `quizusers` row |
 | Console | `[cdsdk] getUserInfo:` with the SDK's full response |
@@ -604,4 +606,6 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-02 | — | This technical documentation added |
 | 2026-12-02 | `c8982ad` | Home page (`/`): name, Spark Points, streak, "Take the Daily Quiz!"; quiz moved to `/quiz`; shared `icons.tsx` |
 | 2026-12-02 | `b42d56d` | Testing: "Reset Points" button on Home (`resetPoints`) |
-| 2026-12-02 | — | Simple streak counter: +1 per completed quiz, saved with the points (`recordQuizCompletion`) |
+| 2026-12-02 | `5ef6109` | Simple streak counter: +1 per completed quiz, saved with the points (`recordQuizCompletion`) |
+| 2026-12 | `20b8607`–`f2a6017` | `day_completed` column; debug buttons (Reset Points, Reset Day Completed) moved to Admin |
+| 2026-12-07 | — | Home: "You've played today!" popup when `day_completed` is true |
