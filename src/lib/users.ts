@@ -12,7 +12,7 @@ export type QuizUser = {
 };
 
 // Columns we read back from Supabase (kept in one place so every query matches)
-const USER_COLUMNS = "id, msisdn, name, points, streak, created_at, day_completed";
+export const USER_COLUMNS = "id, msisdn, name, points, streak, created_at, day_completed";
 
 // The "msisdn" column is numeric, so the number must be sent as a number.
 // This strips spaces, "+" signs and dashes first, e.g. "+60 12-345 6789" -> 60123456789.
@@ -94,7 +94,7 @@ export async function recordQuizCompletion(
   return data;
 }
 
-export async function resetPoints(userId: number): Promise<QuizUser> { //Debug func to reset player points and streak
+export async function clearPoints(userId: number): Promise<QuizUser> { //Debug func to reset player points and streak
   const client = getSupabaseClient();
 
   const { data, error } = await client
@@ -110,7 +110,7 @@ export async function resetPoints(userId: number): Promise<QuizUser> { //Debug f
   return data;
 }
 
-export async function resetDayCompleted(userId: number): Promise<QuizUser> { //Debug func to reset player day_completed status to false
+export async function clearDayCompleted(userId: number): Promise<QuizUser> { //Debug func to reset player day_completed status to false
   const client = getSupabaseClient();
 
   const { data, error } = await client

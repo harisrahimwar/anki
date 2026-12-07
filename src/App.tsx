@@ -14,6 +14,8 @@ import {
   deleteAllUsers,
   findUserByMsisdn,
   recordQuizCompletion,
+  clearPoints,
+  clearDayCompleted,
   type PlayerStatus,
   type QuizUser,
 } from "./lib/users";
@@ -26,6 +28,8 @@ export type AppOutletContext = {
   loadError: string | null;
   onAdd: (question: NewQuizQuestion) => Promise<void>;
   onResetUsers: () => Promise<number>; // testing only: empties "quizusers"
+  onResetPoints: () => Promise<QuizUser | null>; // testing only: resets points and streak to 0
+  onResetDayCompleted: () => Promise<QuizUser | null>; // testing only: resets day_completed to false
   // Saves a finished quiz for the signed-in player (adds the points and +1 streak).
   // Returns their updated row, or null for a guest (no MSISDN, nowhere to save).
   onCompleteQuiz: (earned: number) => Promise<QuizUser | null>;
@@ -161,6 +165,26 @@ function App() {
     }
     return deleted;
   }
+  
+  async function resetPoints() {
+    if (player.state !== "registered") 
+      return null; // guests can't save progress
+    const reset = await clearPoints(player.user.id);
+    if (msisdn.state === "captured") {
+      await lookUpPlayer(msisdn.msisdn);
+    }
+    return reset;
+  }
+
+  async function resetDayCompleted() {
+    if (player.state !== "registered") 
+      return null; // guests can't save progress
+    const reset = await clearDayCompleted(player.user.id);
+    if (msisdn.state === "captured") {
+      await lookUpPlayer(msisdn.msisdn);
+    }
+    return reset;
+  }
 
   // 1) Everyone sees the start page first
   if (!hasStarted) {
@@ -221,6 +245,8 @@ function App() {
     loadError,
     onAdd: addQuestion,
     onResetUsers: resetUsers,
+    onResetPoints: resetPoints,
+    onResetDayCompleted: resetDayCompleted,
     onCompleteQuiz: completeQuiz,
   };
 

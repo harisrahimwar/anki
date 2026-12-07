@@ -1,8 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { Link, useOutletContext } from "react-router";
-import { ChevronIcon, type AppOutletContext } from "./App";
+import { ChevronIcon,  type AppOutletContext } from "./App";
 import { DIFFICULTIES } from "./lib/questions";
-import { resetPoints, resetDayCompleted } from "./lib/users"; //Reset points for testing only. Remove this import in production.
 
 const LETTERS = ["A", "B", "C", "D"];
 const EMPTY_OPTIONS = ["", "", "", ""];
@@ -11,7 +10,7 @@ function Admin() {
   const { player } = useOutletContext<AppOutletContext>();
   const user = player.state === "registered" ? player.user : null;
 
-  const { questions, isLoading, loadError, onAdd, onResetUsers } =
+  const { questions, isLoading, loadError, onAdd, onResetUsers, onResetPoints, onResetDayCompleted } =
     useOutletContext<AppOutletContext>();
   const [question, setQuestion] = useState("");
   const [category, setCategory] = useState("");
@@ -93,6 +92,52 @@ function Admin() {
       const deleted = await onResetUsers();
       setResetMessage(
         `Deleted ${deleted} player${deleted === 1 ? "" : "s"}. The table is empty.`,
+      );
+    } catch (error) {
+      setResetMessage(
+        `Reset failed: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
+    } finally {
+      setIsResetting(false);
+    }
+  }
+
+  async function resetPoints() {
+    // window.confirm shows the browser's OK / Cancel box; Cancel stops here
+    const confirmed = window.confirm(
+      "Reset points and streaks for the current player? This can't be undone.",
+    );
+    if (!confirmed) return;
+
+    setIsResetting(true);
+    setResetMessage("");
+    try {
+      const reset = await onResetPoints();
+      setResetMessage(
+        `Reset ${reset}'s points`,
+      );
+    } catch (error) {
+      setResetMessage(
+        `Reset failed: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
+    } finally {
+      setIsResetting(false);
+    }
+  }
+
+   async function resetDayCompleted() {
+    // window.confirm shows the browser's OK / Cancel box; Cancel stops here
+    const confirmed = window.confirm(
+      "Reset day completed status for the current player? This can't be undone.",
+    );
+    if (!confirmed) return;
+
+    setIsResetting(true);
+    setResetMessage("");
+    try {
+      const reset = await onResetDayCompleted();
+      setResetMessage(
+        `Reset ${reset}'s day completed status`,
       );
     } catch (error) {
       setResetMessage(
@@ -211,10 +256,10 @@ function Admin() {
           >
             {isResetting ? "Resetting..." : "Reset all players"}
           </button>
-          <button className="btn btn--primary" type="button" onClick={() => resetPoints(user?.id ?? 0)}>
+          <button className="btn btn--primary" type="button" onClick={() => resetPoints()}>
             Reset Points {/* For testing only. Remove this button in production. */}
          </button>
-          <button className="btn btn--primary" type="button" onClick={() => resetDayCompleted(user?.id ?? 0)}>
+          <button className="btn btn--primary" type="button" onClick={() => resetDayCompleted()}>
             Reset Day Completed {/* For testing only. Remove this button in production. */}
           </button>
           <p>Completed: {user?.day_completed ? "Yes" : "No"}</p>
