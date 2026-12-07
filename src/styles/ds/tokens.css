@@ -1,0 +1,77 @@
+/* =========================================================
+   TOKENS — ❖ CelcomDigi Design System variables
+   Values pulled with Figma get_variable_defs from page
+   "CD Mini Daily Quiz" (file 1Y8xPgXBkQyZkMdDiqpN7f).
+   Light mode only. Names mirror the Figma variable names.
+   ========================================================= */
+:root {
+  /* Bright-blue */
+  --bright-blue-25:  #e6f0fc;
+  --bright-blue-50:  #cce0f8;
+  --bright-blue-100: #b3d1f5;
+  --bright-blue-200: #99c1f1;
+  --bright-blue-500: #0064dc;
+  --bright-blue-700: #003c84;
+  /* Navy-blue */
+  --navy-blue-500: #001871;
+  --navy-blue-800: #00114d;
+  --navy-blue-900: #000d42;
+  /* Digi-yellow */
+  --digi-yellow-50:  #fff9cc;
+  --digi-yellow-400: #ffe633;
+  --digi-yellow-600: #e6ca00;
+  --digi-yellow-800: #807000;
+  /* Success */
+  --success-50:  #ecfdf3;
+  --success-500: #12b76a;
+  --success-700: #027a48;
+  /* Error */
+  --error-50:  #fef3f2;
+  --error-500: #f04438;
+  --error-600: #d92d20;
+  --error-700: #b42318;
+  /* Gray */
+  --gray-50:  #f9fafb;
+  --gray-100: #f2f4f7;
+  --gray-200: #eaecf0;
+  --gray-300: #d0d5dd;
+  --gray-500: #667085;
+  --gray-700: #344054;
+  --gray-900: #101828;
+  /* Base */
+  --base-white: #ffffff;
+  --base-black: #000000;
+
+  /* Semantic text */
+  --text-primary: #000000;
+  --text-secondary: #344054;
+  --text-tertiary: #475467;
+  --text-brand-primary: #0064dc;
+
+  /* Type */
+  --font-heading: "Montserrat", system-ui, sans-serif;
+  --font-body: "Lato", system-ui, sans-serif;
+
+  /* Radius (library) */
+  --rounded-lg: 8px;
+  --rounded-2xl: 16px;
+  --radius-dialog: 24px;
+  --rounded-full: 9999px;
+
+  /* Padding (library) */
+  --p-2: 8px; --p-3: 12px; --p-4: 16px; --p-8: 32px;
+
+  /* 3D base heights (Playful layer rules) */
+  --base-chip: 3px;
+  --base-tile: 4px;
+  --base-hero: 6px;
+
+  /* Library effects */
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-lg: 0 4px 6px -2px rgba(16, 24, 40, 0.03), 0 12px 16px -4px rgba(16, 24, 40, 0.08);
+
+  /* Motion spec */
+  --ease-pop: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+  --press-ms: 80ms;
+}

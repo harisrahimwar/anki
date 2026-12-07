@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-07** — covers everything up to commit `4e6d9e2` ("Retake quiz pop out") plus the week streak tracker, leaderboard and footer.
+> Last updated: **2026-12-07** — covers everything up to commit `bfa3e16` ("Leaderboard") plus the overhaul to the designer's new design system (`cd-daily-quiz-web`).
 
 ## Contents
 
@@ -100,11 +100,16 @@ src/
   Home.tsx              Home page: name, Spark Points, streak, "Take the Daily Quiz!"
   StreakWeek.tsx        Monday–Sunday streak tracker shown on Home
   Leaderboard.tsx       Leaderboard page: top-3 podium + ranked list of all players
-  BottomNav.tsx         Footer tab bar: Home, Leaderboard, Admin (red icon)
+  components.tsx        React versions of the kit's components (PageHeader, Button3D, TabBar, Dialog…)
   Quiz.tsx              The quiz: rounds, answering, results, points
-  icons.tsx             Shared icons: Spark, Flame, FlameOutline, Home, Trophy, Shield
+  icons.tsx             <Icon name="…"/>: the kit's icon set (+ shield for Admin)
   Admin.tsx             Admin page: add questions, question table, testing tools
-  style.css             All styles (design tokens + component styles)
+  styles/
+    index.css           Style entry point (imports the files below, in order)
+    ds/                 The designer's kit CSS, copied as-is: tokens, base,
+                        components, screens, motion. Don't edit; override in app.css
+    app.css             App-only styles built from the kit's tokens (start page,
+                        forms, admin, small adaptations)
   assets/start/*.webp   Start page images (globe, passport, ticket, airplane)
   lib/
     supabase.ts         Supabase client + typed table definitions
@@ -134,7 +139,7 @@ flowchart TD
     Quiz["Quiz.tsx"]
     Admin["Admin.tsx"]
     Board["Leaderboard.tsx"]
-    Nav["BottomNav.tsx"]
+    UI["components.tsx<br/>kit components"]
     libC["lib/cdsdk.ts"]
     libU["lib/users.ts"]
     libQ["lib/questions.ts"]
@@ -149,7 +154,7 @@ flowchart TD
 
   App --> Start & User
   App -- "Outlet context" --> Home & Quiz & Admin & Board
-  App --> Nav
+  Home & Quiz & Board & Admin --> UI
   Board --> libU
   App --> libC --> SDK
   App --> libU --> libS
@@ -178,7 +183,7 @@ flowchart TD
 | `/leaderboard` | `App` → `Leaderboard` | Top-3 podium and every player's rank and points |
 | `/admin` | `App` → `Admin` | Admin panel |
 
-**Footer (`BottomNav`)**: `App` renders the page inside `.app-shell` and adds the footer tab bar (Home, Leaderboard, Admin) under it on every page **except `/quiz`**, so a round can't be left by tapping a tab. The tab for the open page is highlighted (`NavLink` adds `active`). The Admin icon is always red.
+**Tab bar (`TabBar` in `components.tsx`, the kit's DQ/TabBar)**: Home, Leaderboard and Admin each draw it at the bottom of their screen, with their own tab marked active. The quiz has no tab bar, so a round can't be left by tapping a tab. The Admin icon is always red. (The kit's bar has Friends and Rewards tabs; those features don't exist yet.)
 
 All routes are children of `App`, so **every route goes through `App`'s gating** (start page, then profile).
 
@@ -201,8 +206,8 @@ flowchart TD
   gate -- "registered / guest" --> home["Home (/)"]
   home -- "Take the Daily Quiz!" --> quiz["Quiz (/quiz)"]
   quiz -- "back / Back to home" --> home
-  home <-- "footer tabs" --> board["Leaderboard (/leaderboard)"]
-  home <-- "footer tabs" --> admin["Admin (/admin)"]
+  home <-- "tab bar" --> board["Leaderboard (/leaderboard)"]
+  home <-- "tab bar" --> admin["Admin (/admin)"]
 ```
 
 The MSISDN capture and the player lookup run **in the background while the start page is showing**. By the time the player presses the button, the answer is usually ready.
@@ -215,7 +220,7 @@ The MSISDN capture and the player lookup run **in the background while the start
 | Loading profile | inline in `App.tsx` | Start pressed while the player is `waiting` or `checking` | Placeholder text |
 | Username | `Username.tsx` | Player is `new` | Name input (2–20 characters) → creates the `quizusers` row |
 | Profile error | inline in `App.tsx` | Player is `error` | Error message + Try again |
-| Home | `Home.tsx` | `/`, player is `registered` or `guest` | Header: "WELCOME BACK" + name (guests: "WELCOME" / "Guest"). Two stat cards: Spark Points and Day streak (guests see "–" and a note), then the week streak tracker. "Take the Daily Quiz!" goes to `/quiz`, or shows the "played today" popup |
+| Home | `Home.tsx` | `/`, player is `registered` or `guest` | Header "Hi, {name}" (guests: "Hi, Guest"). Stat pills (day streak, Spark Points; guests see "–" and a note), the navy quiz hero card with "Take the Daily Quiz!" (goes to `/quiz`, or opens the "played today" dialog), then "This week" with the week strip. Tab bar |
 | Leaderboard | `Leaderboard.tsx` | `/leaderboard` | Navy header "Leaderboard". Top-3 podium, then "All players" with rank, name and points; your own row highlighted |
 | Quiz | `Quiz.tsx` | `/quiz` | 5-question round, results, points. Back button and "Back to home" return to `/` |
 | Admin | `Admin.tsx` | `/admin`, after the start gate | Add a question, question table, "Reset all players". "Back to home" link |
@@ -260,7 +265,7 @@ Pages read it with `useOutletContext<AppOutletContext>()`.
 | Field | Type | Used by |
 |---|---|---|
 | `msisdn` | `MsisdnStatus` | (available for later features) |
-| `player` | `PlayerStatus` | Home (name, points, streak), Quiz (points pill) |
+| `player` | `PlayerStatus` | Home (name, points, streak), Quiz (streak pill and points chip in the top bar) |
 | `questions` | `QuizQuestionRow[]` | Quiz (question bank), Admin (table, category suggestions) |
 | `isLoading` / `loadError` | `boolean` / `string \| null` | Quiz, Admin |
 | `onAdd(question)` | `(NewQuizQuestion) => Promise<void>` | Admin form |
@@ -338,7 +343,7 @@ Typed in `src/lib/supabase.ts` (`Database` type). **If you change a table in Sup
 | `points` | number (real) | Spark Points total. Supabase default 0 |
 | `streak` | number (bigint) | Default 0. **Simple counter:** +1 for every completed quiz (not yet tied to calendar days) |
 | `created_at` | timestamp | |
-| `day_completed` | boolean | Set to true by `recordQuizCompletion`. Home blocks the quiz with a popup while it's true. Not yet reset automatically each day. |
+| `day_completed` | boolean | Set to true by `recordQuizCompletion`. Home blocks the quiz with a dialog while it's true. Not yet reset automatically each day. |
 
 ### Permissions needed (row-level security)
 
@@ -409,9 +414,9 @@ With the publishable key, the app needs these permissions:
 | `lookUpPlayer(number, isCurrent?)` | Sets `checking`, then `registered`, `new` or `error` |
 | `registerPlayer(name)` | Used by the Username screen. `createUser()`, then `registered`. Throws if there's no MSISDN. |
 | `addQuestion(question)` | Used by Admin. API call 2, then adds the row to `questions`. |
-| `completeQuiz(earned)` | Used by Quiz (`onCompleteQuiz`). Returns `null` for non-registered players; otherwise `recordQuizCompletion()`, updates `player` (so Home and the points pill refresh), and returns the updated row. |
+| `completeQuiz(earned)` | Used by Quiz (`onCompleteQuiz`). Returns `null` for non-registered players; otherwise `recordQuizCompletion()`, updates `player` (so Home and the quiz top bar refresh), and returns the updated row. |
 | `resetUsers()` | Used by Admin (testing). `deleteAllUsers()`, then looks up the current number again (so the player becomes `new`). |
-| `ChevronIcon` (exported) | Chevron SVG used by Quiz and Admin |
+| `renderScreen()` | Returns the screen for the current step (1–5). `App` wraps it in the kit's `.app` frame (phone-width, full height; each screen scrolls inside it). Loading uses the kit's skeletons; the error uses its EmptyState card with "Try again". |
 
 ### `src/Quiz.tsx`
 
@@ -420,29 +425,34 @@ With the publishable key, the app needs these permissions:
 | `QUESTIONS_PER_ROUND` | `5` |
 | `shuffle(items)` | Fisher–Yates shuffle; returns a new array |
 | `buildRound(pool)` | Shuffles the question bank, takes 5, shuffles each question's options and remaps `answerIndex` ([§11](#11-game-logic)) |
-| `choose(optionIndex)` | Locks the answer (one tap per question); adds 1 to `score` if correct |
+| `choose(optionIndex)` | Locks the answer (one tap per question, no separate "Check" step); adds 1 to `score` if correct and records right/wrong in `outcomes` (colours the progress segments) |
 | `next()` | Moves to the next question. On the last question it calls `calculatePoints`, shows the results and calls `savePoints` |
 | `savePoints(earned)` | Calls `onCompleteQuiz` and sets `SaveStatus` (`saving` / `saved {points, streak}` / `guest` / `error`). Results text: "Saved! You now have N Spark Points and a N-quiz streak." |
 | `playAgain()` | Builds a new round and resets the round state |
-| `resultTitle(score, total)` | "Perfect score!" / "So close!" / "Nice work!" / "Good try!" |
-| UI | Header with a back button to Home and the ⚡ points pill (registered players only); progress bar; options A–D; feedback box with the correct answer, category and difficulty; results with the points breakdown, "Play again" and "Back to home". Leaving the quiz throws away the current round; coming back starts a new one. |
+| `resultTitle(score, total, name?)` | "Perfect score, {name}!" / "Brilliant, {name}!" / "Nice work, {name}!" / "Good try, {name}!" (no name for guests) |
+| Question UI | Kit's Quiz screen: shrink header with back to Home; **QuizTopBar** (5 progress segments: grey to-do, blue current, green/red answered; streak pill; the player's points chip, registered only; no timer yet); "QUESTION n OF 5 · CATEGORY"; question; **AnswerTile**s A–D (tones default → correct / wrong / disabled). After a tap, the **FeedbackPanel** slides up: "Correct!" with a "+2 pts" chip and the category/difficulty, or "Not quite" with "The answer is X."; button "Continue" / "Got it" / "See results". |
+| Results UI | Kit's **ResultsCard** (final state, no tally animation): navy band with title, total pts, "n of 5 correct" and the segments; **ScoreLine**s for the breakdown and total; save status line ("Try saving again" on error); buttons "See leaderboard", "Back to home", "Play again". |
+| Leaving | The back button throws away the current round; coming back starts a new one. (The kit's "leave quiz?" confirmation isn't built yet.) |
 
 ### `src/Home.tsx`
+
+Layout follows the kit's Home screen (Q-01).
 
 | Item | Description |
 |---|---|
 | `Home()` | Reads `player` from the Outlet context. `user` = `player.user` when `registered`, otherwise `null` (guest). |
-| Header | Eyebrow "WELCOME BACK" / "WELCOME", name or "Guest" (long names are cut off with "…"). Admin is reached from the footer. |
-| Stat cards | `user.points` (Spark Points) and `user.streak` (Day streak), or "–" for guests. Values come from the `quizusers` row loaded at start-up and updated after each quiz. No extra API call. |
-| CTA | "Take the Daily Quiz!" calls `startQuiz()`: if `user.day_completed` is true it opens the "You've played today!" popup; otherwise `navigate("/quiz")`. Guests (`user` is null) always go to the quiz. |
-| Week tracker | `<StreakWeek streak={user ? user.streak : 0} />` under the stat cards (guests see 0) |
-| `showDoneMessage` (state) | `true` while the popup is open. The popup (`.popup-backdrop` > `.popup`, `role="alertdialog"`) closes on "Got it" or a click on the dark backdrop; clicks inside the card are stopped from reaching the backdrop. |
+| Header | `PageHeader` "Hi, {name}" / "Hi, Guest" with "Welcome to the Daily Quiz" under it |
+| Stat pills | `StatPill` streak (`user.streak`, "day streak") and points (`user.points`, "Spark Points"), or "–" for guests. Values come from the `quizusers` row loaded at start-up and updated after each quiz. No extra API call. (The kit's third pill, weekly rank, isn't shown yet.) |
+| Hero card | Kit's QuizHeroCard (Ready): "Today · {date}", a "{n}-day streak" chip when the streak is above 0, "Daily Quiz", and the yellow "Take the Daily Quiz!" button. It calls `startQuiz()`: if `user.day_completed` is true it opens the dialog; otherwise `navigate("/quiz")`. Guests always go to the quiz. |
+| This week | `SectionTitle` + `<StreakWeek streak={user ? user.streak : 0} />` |
+| `showDoneMessage` (state) | `true` while the "You've played today!" `Dialog` (kit's CD/Dialog, blue info icon) is open. "Got it" or a tap on the scrim closes it. |
+| `todayLabel()` | Today's date for the hero card, e.g. "Mon 7 Dec" |
 
 ### `src/StreakWeek.tsx`
 
 | Item | Description |
 |---|---|
-| `StreakWeek({ streak })` | Seven circles labelled M T W T F S S. `filled = min(streak, 7)`. Each circle is `done` (index < filled: yellow, navy flame), `next` (index == filled: white with a yellow ring, olive flame) or `empty` (grey, no icon). |
+| `StreakWeek({ streak })` | The kit's WeekStrip: seven DQ/StreakDay circles labelled M T W T F S S. `filled = min(streak, 7)`. Each day is `done` (index < filled: yellow, flame), `today` (index == filled: yellow ring, flame) or `future` (grey). The kit's `missed` state isn't used yet. |
 | Current behaviour | **Simple counter**, same as the streak: it fills from Monday by the number of completed quizzes, not by the days actually played. A streak of 7 or more shows all seven filled. |
 | Later | Fill by the real days played this week (needs per-day records, e.g. the parked `quizattempts` design). |
 
@@ -451,24 +461,38 @@ With the publishable key, the app needs these permissions:
 | Item | Description |
 |---|---|
 | `Leaderboard()` | Calls `fetchLeaderboard()` in an effect each time the page opens (with an `isCurrent` flag against late replies). Status: `loading` / `loaded{entries}` / `error{message}`. Doesn't go through `App`, because the list isn't shared state. |
-| `Podium({ entries, myId })` | The first 1–3 entries, shown left-to-right as 2nd, 1st, 3rd. Each spot: initial avatar (1st is larger with a yellow ring), name, points, and a step showing the rank. Step height/colour by podium position: 1st yellow (tallest), 2nd light blue, 3rd bronze. With a tie, the step shows the shared rank (e.g. two "2"s) but keeps its position's height. |
-| Ranked list | Every player (top 3 included): rank, name, ⚡ points. The signed-in player's row is highlighted and marked "(You)"; guests have no highlight. |
+| `Podium({ entries })` | Kit's DQ/Podium: the first 1–3 entries, left-to-right 2nd, 1st (crown, larger avatar), 3rd. Each place: initial avatar, name, points, and a block showing the **place** (1, 2, 3) as in the kit, so with tied points it can differ from the rank in the list. Missing places keep their space. |
+| `LeaderRow({ entry, isYou })` | Kit's DQ/LeaderRow: rank, initial avatar, name, "N pts". Your row is highlighted with "You" under the name. |
+| Ranked list | Every player (top 3 included). If you're on the board, your row is also **pinned** above the tab bar (the kit's pinned "you" row); guests have none. |
+| Loading / error | Kit's skeletons / EmptyState card |
 | Empty state | "No players yet. Be the first to take the quiz!" |
 
-### `src/BottomNav.tsx`
+### `src/components.tsx`
 
-| Item | Description |
-|---|---|
-| `BottomNav()` | Three `NavLink` tabs: Home (`/`, with `end` so it isn't active on every page), Leaderboard, Admin. Sticky at the bottom of `.app-shell`. Rendered by `App` except on `/quiz`. |
+React versions of the designer's kit components (`ds components.js`). Each outputs the kit's markup and class names, so the kit's CSS styles it. Only the ones the app uses are here; add more from the kit as features need them.
+
+| Export | Kit component | Notes |
+|---|---|---|
+| `PageHeader({ title, sub?, variant?, backTo? })` | NGCA Page Header | `default` (big title) or `shrink` (quiz). `backTo` adds the round back button; without it the nav row is left out. `sub` is an app addition (Home greeting). |
+| `SectionTitle({ title })` | CD/SectionTitle | No "See all" link yet |
+| `Button3D({ variant, type?, … })` | DQ/Button3D | `variant`: primary / success / error / yellow / secondary; disabled turns grey. `type` stays the HTML button type (`"submit"` in forms). |
+| `SmallButton({ variant, … })` | DQ/SmallButton | primary / secondary / success |
+| `StatPill({ type, value, label })` | DQ/StatPill | streak / points / rank |
+| `MultiplierChip({ type })` | DQ/MultiplierChip | points / streak / speed / combo / double |
+| `ProgressSegment({ state })` | DQ/ProgressSegment | todo / current / correct / wrong |
+| `ScoreLine({ type, label, value })` | DQ/ScoreLine | default / bonus / multiplier / total |
+| `Avatar({ name, size? })` | Profile picture | Shows the player's **initial** on the yellow circle (no pictures yet) |
+| `TabBar({ active })` | DQ/TabBar | Home / Leaderboard / Admin (red icon). The kit's Friends and Rewards tabs aren't included yet. |
+| `Dialog({ icon, tone?, title, body, onClose, children })` | CD/Dialog | `tone="info"` = blue icon (kit's is red); children are the buttons |
+| `EmptyCard({ icon, title, text, warn?, actionLabel?, onAction? })` | DQ/EmptyState | Empty and error states |
+| `Skeleton({ height, style? })` | DQ/Skeleton | Loading placeholder |
 
 ### `src/icons.tsx`
 
 | Export | Description |
 |---|---|
-| `SparkIcon({ size })` | Lightning bolt (Spark Points), used by Home and the Quiz points pill |
-| `FlameIcon({ size })` | Flame (streak), used by Home |
-| `FlameOutlineIcon({ size })` | Outlined flame, used by `StreakWeek` |
-| `HomeIcon`, `TrophyIcon`, `ShieldIcon` | Footer tab icons (outline, 24px). The Shield (Admin) is coloured red by CSS. |
+| `Icon({ name, size?, className? })` | One component for every icon. The paths are the kit's icon set (`ds icons.js`, from Figma: 24×24, stroke 2, colour from `currentColor`), plus `shield` (Admin tab, app addition). |
+| *(type)* `IconName` | Every available name (check, x, flame, star, zap, trophy, crown, home, clock, wifi-off, …) |
 
 ### `src/Admin.tsx`
 
@@ -479,6 +503,7 @@ With the publishable key, the app needs these permissions:
 | `addQuestion(event)` | Checks the form, drops empty answer slots and **remaps the chosen slot to its saved position**, then calls `onAdd` |
 | `resetUsers()` | `window.confirm`, then `onResetUsers`, then shows "Deleted N players" |
 | Questions table | All the questions, with the correct answer's text |
+| Layout | `PageHeader` "Admin", the form in a white card, "Testing tools" in a red-tinted card (kit library buttons: red "Reset all players", outlined "Reset Points" / "Reset Day Completed"), "Question bank (N)" table, tab bar |
 
 ### `src/Username.tsx`
 
@@ -491,7 +516,7 @@ With the publishable key, the app needs these permissions:
 
 | Item | Description |
 |---|---|
-| `Start({ msisdn, player, onStart })` | The landing page from the designer's prototype |
+| `Start({ msisdn, player, onStart })` | The landing page from the earlier "Pocket Passport" prototype, restyled with the new kit (navy hero band, kit text styles, `Button3D`). Its copy is still the old travel-trivia text. |
 | `describePlayer(player)` | Text for the temporary `Player:` debug line |
 
 ---
@@ -540,18 +565,18 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 
 ## 12. Design system and styling
 
-- **Source:** the designer's prototype `CD Flash Cards.html` ("Pocket Passport", CelcomDigi DS library). Tokens and components are copied into `src/style.css`.
-- **Tokens** (`:root` in `style.css`):
-  - **Colours:** navy blue (`--navy-blue-500` #001871), bright blue (`--bright-blue-500` #0064dc), Digi yellow (`--digi-yellow-500` #ffe000), greys, text colours, success/error tints.
-  - **Spacing:** `--spacing-*` (2–24 px).
-  - **Corners and shadow:** `--radius-*`, `--shadow-card`.
-  - **Fonts:** `--font-family-heading` (Montserrat), `--font-family-body` (Lato).
-- **Layout:** each screen is a navy `.screen-header` above a white `.sheet` with rounded top corners. Maximum width is 480 px, centred.
-- **Components:**
-  - **Buttons:** `.btn` with `--primary`, `--secondary`, `--tertiary`, `--danger`.
-  - **Other:** `.icon-btn`, `.field` inputs, `.stat-card` (Home), `.progress`, `.quiz-option` (with `is-correct` / `is-wrong` / `is-dimmed`), `.quiz-feedback`, `.quiz-result`, `.points-pill`, `.points-award`, `.admin-form`, `.admin-table`, `.admin-testing`, `.username-form`, `.popup-backdrop` / `.popup` (Home's "played today" message), `.streak-week` / `.streak-day--done|next|empty` (week tracker), `.app-shell` + `.bottom-nav` (footer; Admin icon `#d92d20`), `.podium*` and `.leaderboard-row*` (leaderboard).
-- **Additions not in the prototype:** the success and error colours for answer feedback, `.btn--danger`, `.points-pill`, `.points-award`, `.stat-card`, and the spark and flame icons.
-- **Images:** the four start-page images were taken out of the prototype's embedded data into `src/assets/start/*.webp`.
+**Source (2026-12-07 onwards):** the designer's kit `cd-daily-quiz-web` (Figma page "CD Mini Daily Quiz", file `1Y8xPgXBkQyZkMdDiqpN7f`). **All UI work follows this kit from now on.** It replaced the earlier "Pocket Passport" prototype styles (`src/style.css`, deleted).
+
+- **How it's brought in:**
+  - `src/styles/ds/*.css` are the kit's CSS files **copied unchanged**: `tokens.css` (Figma variables), `base.css` (text styles, app frame, header, tabs, dialog, sheet), `components.css` (one block per `DQ/*` component), `screens.css`, `motion.css` (keyframes, 3D press). Don't edit them; override in `app.css`, so a new kit version can be dropped in.
+  - `src/styles/app.css` holds what the kit doesn't cover (start page, form fields, admin cards and table, initial avatars, the 3-tab bar with the red Admin icon, the info dialog icon), built only from the kit's tokens.
+  - `src/components.tsx` and `src/icons.tsx` are React versions of the kit's `components.js` / `icons.js` (see [§10](#10-module-and-function-reference)).
+- **Tokens:** bright blue (`--bright-blue-500` #0064dc, `-700` for 3D bases), navy (`--navy-blue-900` #000d42 for hero cards), Digi yellow (`--digi-yellow-400` #ffe633), success/error/gray scales; radii `--rounded-lg/2xl/full`, `--radius-dialog`; 3D base heights `--base-chip/tile/hero` (3/4/6 px).
+- **Type:** Montserrat 700 headings (`.t-h1`–`.t-h5`), Lato 400/700 body (`.t-lg-b`, `.t-base-b/-r`, `.t-sm-b/-r`, `.t-xs-b/-r`, `.t-xxs-b`); `.c-secondary` / `.c-tertiary` colours.
+- **"Playful 3D" look:** buttons, tiles and pills have a solid darker bottom edge (`box-shadow: 0 Npx 0`); `.dq-press` pushes them down on tap.
+- **Layout:** `.app` (max 480 px, full height, centred) holds one `.screen` at a time; `.screen__scroll` scrolls, the tab bar / pinned row / feedback panel stay fixed at the bottom.
+- **Kit parts not used yet** (features don't exist): timer, check-before-submit, other question types (multi-select, true/false, fill-in, match, order), category background art, points pop-ups and confetti, results tally animation and rank, streak sheet, friends, rewards, invite card, review screen, leaderboard filters, toasts, "leave quiz?" dialog, reduce-motion switch, profile pictures (`assets/avatars/`).
+- **Images:** the four start-page images from the old prototype stay in `src/assets/start/*.webp`.
 
 ---
 
@@ -651,5 +676,6 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-02 | `5ef6109` | Simple streak counter: +1 per completed quiz, saved with the points (`recordQuizCompletion`) |
 | 2026-12 | `20b8607`–`f2a6017` | `day_completed` column; debug buttons (Reset Points, Reset Day Completed) moved to Admin |
 | 2026-12-07 | `4e6d9e2` | Home: "You've played today!" popup when `day_completed` is true |
-| 2026-12-07 | — | Leaderboard page (`/leaderboard`) with a top-3 podium; footer tab bar (Home / Leaderboard / Admin, red Admin icon), hidden during the quiz; Home header's Admin link removed |
+| 2026-12-07 | `bfa3e16` | Leaderboard page (`/leaderboard`) with a top-3 podium; footer tab bar (Home / Leaderboard / Admin, red Admin icon), hidden during the quiz; Home header's Admin link removed |
+| 2026-12-07 | — | **UI overhaul to the designer's new design system** (`cd-daily-quiz-web`): kit CSS in `src/styles/ds/`, `components.tsx`, `Icon`; every screen restyled (Home hero card and stat pills, quiz top bar / answer tiles / feedback panel, results card, podium and leader rows with your row pinned, tab bar per screen, CD/Dialog). `style.css` and `BottomNav.tsx` removed. Page title "CelcomDigi Daily Quiz". |
 | 2026-12-07 | — | Home: Monday–Sunday week streak tracker (`StreakWeek`), filled by the streak count for now |

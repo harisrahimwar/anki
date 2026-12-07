@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
-import { SparkIcon } from "./icons";
+import { Avatar, EmptyCard, PageHeader, Skeleton, TabBar } from "./components";
+import { Icon } from "./icons";
 import { fetchLeaderboard, type LeaderboardEntry } from "./lib/users";
 
 // What the page is doing: loading the list, showing it, or showing an error
@@ -40,79 +41,104 @@ function Leaderboard() {
     };
   }, []);
 
+  const entries = status.state === "loaded" ? status.entries : [];
+  const me = entries.find((entry) => entry.id === myId);
+
   return (
-    <main>
-      <header className="screen-header">
-        <h1>Leaderboard</h1>
-      </header>
+    <div className="screen">
+      <div className="screen__scroll">
+        <PageHeader title="Leaderboard" />
 
-      <div className="sheet leaderboard">
-        {status.state === "loading" && <p role="status">Loading the leaderboard...</p>}
-        {status.state === "error" && (
-          <p role="alert">Could not load the leaderboard: {status.message}</p>
-        )}
-        {status.state === "loaded" && status.entries.length === 0 && (
-          <p>No players yet. Be the first to take the quiz!</p>
-        )}
+        <div className="page-body page-body--g16 page-body--tabbed">
+          {/* Loading: the kit's skeleton in the shape of the podium and rows */}
+          {status.state === "loading" && (
+            <div aria-busy="true" style={{ display: "contents" }}>
+              <p className="t-sm-r c-secondary" role="status">Loading the leaderboard...</p>
+              <Skeleton height={258} />
+              <Skeleton height={68} />
+              <Skeleton height={68} />
+            </div>
+          )}
+          {status.state === "error" && (
+            <EmptyCard icon="wifi-off" warn title="Couldn't load the leaderboard" text={status.message} />
+          )}
+          {status.state === "loaded" && entries.length === 0 && (
+            <EmptyCard icon="trophy" title="No players yet" text="Be the first to take the quiz!" />
+          )}
 
-        {status.state === "loaded" && status.entries.length > 0 && (
-          <>
-            <Podium entries={status.entries.slice(0, 3)} myId={myId} />
-
-            <h2 className="leaderboard__heading">All players</h2>
-            <ol className="leaderboard__list">
-              {status.entries.map((entry) => (
-                <li
-                  key={entry.id}
-                  className={`leaderboard-row${entry.id === myId ? " is-me" : ""}`}
-                >
-                  <span className="leaderboard-row__rank">{entry.rank}</span>
-                  <span className="leaderboard-row__name">
-                    {entry.name}
-                    {entry.id === myId && <span className="leaderboard-row__you"> (You)</span>}
-                  </span>
-                  <span className="leaderboard-row__points">
-                    <SparkIcon size={14} />
-                    {entry.points}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
+          {entries.length > 0 && (
+            <>
+              <Podium entries={entries.slice(0, 3)} />
+              {/* Every player, top 3 included (DQ/LeaderRow) */}
+              <ol className="leader-list">
+                {entries.map((entry) => (
+                  <li key={entry.id}>
+                    <LeaderRow entry={entry} isYou={entry.id === myId} />
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </div>
       </div>
-    </main>
+
+      {/* The kit pins your own row above the tab bar, so it's always visible */}
+      {me && (
+        <div className="screen__pinned">
+          <LeaderRow entry={me} isYou />
+        </div>
+      )}
+      <TabBar active="leaderboard" />
+    </div>
   );
 }
 
-// The podium: 2nd on the left, 1st in the (tallest) middle, 3rd on the right.
-// `entries` is the top of the list, so it has 1–3 players.
-function Podium({ entries, myId }: { entries: LeaderboardEntry[]; myId: number | null }) {
-  // Display order left-to-right, as positions in `entries` (0 = top player).
-  // Any position with no player (fewer than 3 players) is skipped.
-  const order = [1, 0, 2]
-    .map((position) => ({ position, entry: entries[position] }))
-    .filter((spot) => spot.entry !== undefined);
+// DQ/LeaderRow: rank, avatar, name and points. Your own row is highlighted.
+function LeaderRow({ entry, isYou }: { entry: LeaderboardEntry; isYou: boolean }) {
+  return (
+    <div className={`leader-row${isYou ? " leader-row--you" : ""}`}>
+      <span className="leader-row__rank t-base-b">{entry.rank}</span>
+      <Avatar name={entry.name} />
+      <span className="leader-row__text">
+        <span className="t-base-b">{entry.name}</span>
+        {isYou && <span className="t-xs-r c-secondary">You</span>}
+      </span>
+      <span className="leader-row__points t-base-b">{entry.points} pts</span>
+    </div>
+  );
+}
 
+// DQ/Podium: 2nd on the left, 1st (crowned, tallest) in the middle, 3rd on
+// the right. `entries` is the top of the list, so it has 1–3 players; an
+// empty place keeps its space so the podium doesn't shift.
+// As in the kit, each block shows its place (1, 2, 3); with tied points the
+// rank in the list below can differ (e.g. two players ranked 2).
+function Podium({ entries }: { entries: LeaderboardEntry[] }) {
   return (
     <div className="podium" aria-label="Top 3 players">
-      {order.map(({ position, entry }) => (
-        // `place` (1st/2nd/3rd) sets the step height and colour in the CSS
-        <div
-          key={entry.id}
-          className={`podium__spot podium__spot--${position + 1}${entry.id === myId ? " is-me" : ""}`}
-        >
-          <span className="podium__avatar" aria-hidden="true">
-            {entry.name.charAt(0).toUpperCase()}
-          </span>
-          <span className="podium__name">{entry.name}</span>
-          <span className="podium__points">
-            <SparkIcon size={12} />
-            {entry.points}
-          </span>
-          <div className="podium__step">{entry.rank}</div>
-        </div>
-      ))}
+      {([2, 1, 3] as const).map((place) => {
+        const entry = entries[place - 1];
+        if (!entry) {
+          return <div key={place} className={`podium-place podium-place--${place}`} style={{ visibility: "hidden" }} />;
+        }
+        return (
+          <div key={place} className={`podium-place podium-place--${place}`}>
+            {place === 1 && (
+              <span className="podium-place__crown">
+                <Icon name="crown" size={24} />
+              </span>
+            )}
+            <span className="podium-place__ring">
+              <Avatar name={entry.name} size={place === 1 ? 68 : 40} />
+            </span>
+            <span className="podium-place__name t-sm-b">{entry.name}</span>
+            <span className="t-xs-b c-secondary">{entry.points} pts</span>
+            <span className="podium-place__block">
+              <span className="t-h3">{place}</span>
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

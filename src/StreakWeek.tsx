@@ -1,31 +1,33 @@
-import { FlameOutlineIcon } from "./icons";
+import { Icon } from "./icons";
 
 // One letter per day, Monday to Sunday
 const DAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
-// Week streak tracker on Home: seven circles, Monday to Sunday.
+// The kit's DQ/StreakDay states: done (yellow, flame), today (yellow ring,
+// flame) and future (grey). "missed" exists in the kit but isn't used yet.
+type DayState = "done" | "today" | "future";
+
+// Week streak strip on Home (the kit's WeekStrip): seven days, Monday to Sunday.
 //
 // For now it is a simple counter, like the streak itself: the first
-// `streak` circles are filled (capped at 7). The circle right after them
-// is outlined, as "the next one to earn". Later this should fill by the
-// actual days the player completed the quiz.
+// `streak` days are "done" (capped at 7), and the day right after them is
+// "today" (the next one to earn). Later this should follow the actual days
+// the player completed the quiz.
 function StreakWeek({ streak }: { streak: number }) {
   const filled = Math.min(streak, DAYS.length);
 
   return (
-    <div className="streak-week" aria-label={`Streak: ${filled} of 7 days this week`}>
+    <div className="week-strip" aria-label={`Streak: ${filled} of 7 days this week`}>
       {DAYS.map((letter, index) => {
-        // Each circle is in one of three states
-        const state =
-          index < filled ? "done" : index === filled ? "next" : "empty";
-
+        const state: DayState =
+          index < filled ? "done" : index === filled ? "today" : "future";
         return (
-          <div className={`streak-day streak-day--${state}`} key={index}>
+          <span className={`streak-day streak-day--${state}`} key={index}>
             <span className="streak-day__circle">
-              {state !== "empty" && <FlameOutlineIcon size={22} />}
+              {state !== "future" && <Icon name="flame" size={18} />}
             </span>
-            <span className="streak-day__label">{letter}</span>
-          </div>
+            <span className="streak-day__label t-xs-b">{letter}</span>
+          </span>
         );
       })}
     </div>

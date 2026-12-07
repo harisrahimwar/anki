@@ -1,4 +1,5 @@
 import { useState, type SubmitEvent } from "react";
+import { Button3D, PageHeader } from "./components";
 
 // Limits for the name a player can choose
 const NAME_MIN = 2;
@@ -42,38 +43,38 @@ function Username({ onSubmit }: UsernameProps) {
   }
 
   return (
-    <main>
-      <header className="screen-header">
-        <h1>Welcome!</h1>
-      </header>
-      <div className="sheet">
-        <form className="username-form" onSubmit={handleSubmit}>
-          <h2 className="username-form__title">What should we call you?</h2>
-          <p className="username-form__body">
-            Pick a name for your quiz profile. You only need to do this once.
-          </p>
-          <label className="field">
-            Your name
-            <input
-              type="text"
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                setError(""); // clear the old error as they fix it
-              }}
-              maxLength={NAME_MAX}
-              autoComplete="nickname"
-              autoFocus
-              required
-            />
-          </label>
-          {error && <p role="alert">{error}</p>}
-          <button className="btn btn--primary" type="submit" disabled={isSaving}>
-            {isSaving ? "Saving..." : "Continue"}
-          </button>
-        </form>
+    <div className="screen screen--white">
+      <div className="screen__scroll">
+        <PageHeader title="Welcome!" />
+        <div className="page-body">
+          <form className="form" onSubmit={handleSubmit}>
+            <h2 className="t-h4">What should we call you?</h2>
+            <p className="t-base-r c-secondary">
+              Pick a name for your quiz profile. You only need to do this once.
+            </p>
+            <label className="field t-sm-b">
+              Your name
+              <input
+                type="text"
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setError(""); // clear the old error as they fix it
+                }}
+                maxLength={NAME_MAX}
+                autoComplete="nickname"
+                autoFocus
+                required
+              />
+            </label>
+            {error && <p className="form-error t-sm-b" role="alert">{error}</p>}
+            <Button3D variant="primary" type="submit" disabled={isSaving}>
+              {isSaving ? "Saving..." : "Continue"}
+            </Button3D>
+          </form>
+        </div>
       </div>
-    </main>
+    </div>
   );
 }
 

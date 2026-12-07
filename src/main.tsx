@@ -5,7 +5,7 @@ import Admin from "./Admin";
 import Home from "./Home";
 import Leaderboard from "./Leaderboard";
 import Quiz from "./Quiz";
-import "./style.css";
+import "./styles/index.css";
 
 import { createBrowserRouter, RouterProvider } from "react-router";
 

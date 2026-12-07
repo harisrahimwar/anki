@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from "react";
-import { Link, useOutletContext } from "react-router";
-import { ChevronIcon,  type AppOutletContext } from "./App";
+import { useOutletContext } from "react-router";
+import type { AppOutletContext } from "./App";
+import { Button3D, PageHeader, SectionTitle, TabBar } from "./components";
 import { DIFFICULTIES } from "./lib/questions";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -149,19 +150,15 @@ function Admin() {
   }
 
   return (
-    <section className="admin-panel" aria-labelledby="admin-heading">
-      <header className="screen-header">
-        <h2 id="admin-heading">Admin Panel</h2>
-      </header>
-      <div className="sheet">
-        <Link className="text-link" to="/">
-          <ChevronIcon direction="left" /> Back to home
-        </Link>
+    <div className="screen">
+      <div className="screen__scroll">
+        <PageHeader title="Admin" />
+        <div className="page-body page-body--tabbed">
+        {loadError && <p className="form-error t-sm-b" role="alert">Could not load questions: {loadError}</p>}
 
-        {loadError && <p role="alert">Could not load questions: {loadError}</p>}
-
-        <form className="admin-form" onSubmit={addQuestion}>
-          <label className="field">
+        <form className="form admin-card" onSubmit={addQuestion}>
+          <SectionTitle title="Add a question" />
+          <label className="field t-sm-b">
             Question
             <input
               type="text"
@@ -170,7 +167,7 @@ function Admin() {
               required
             />
           </label>
-          <label className="field">
+          <label className="field t-sm-b">
             Category
             <input
               type="text"
@@ -185,7 +182,7 @@ function Admin() {
               ))}
             </datalist>
           </label>
-          <label className="field">
+          <label className="field t-sm-b">
             Difficulty
             <select
               value={difficulty}
@@ -203,7 +200,7 @@ function Admin() {
             </select>
           </label>
           {options.map((text, slot) => (
-            <label className="field" key={slot}>
+            <label className="field t-sm-b" key={slot}>
               Answer {LETTERS[slot]}
               {slot >= 2 ? " (optional)" : ""}
               <input
@@ -214,7 +211,7 @@ function Admin() {
               />
             </label>
           ))}
-          <label className="field">
+          <label className="field t-sm-b">
             Correct answer
             <select
               value={correctSlot}
@@ -231,42 +228,41 @@ function Admin() {
               ))}
             </select>
           </label>
-          <button
-            className="btn btn--primary"
-            type="submit"
-            disabled={isLoading || isSaving}
-          >
+          {saveError && <p className="form-error t-sm-b" role="alert">Could not save question: {saveError}</p>}
+          <Button3D variant="primary" type="submit" disabled={isLoading || isSaving}>
             {isSaving ? "Saving..." : "Add Question"}
-          </button>
+          </Button3D>
         </form>
 
-        {saveError && <p role="alert">Could not save question: {saveError}</p>}
-
         {/* Testing tools: remove before real customers use the app */}
-        <section className="admin-testing" aria-labelledby="admin-testing-heading">
-          <h3 id="admin-testing-heading">Testing tools</h3>
-          <p>
+        <section className="admin-card admin-card--testing" aria-labelledby="admin-testing-heading">
+          <h2 className="t-h5" id="admin-testing-heading">Testing tools</h2>
+          <p className="t-sm-r c-secondary">
             Clears every player so you can test the first-visit name prompt again.
           </p>
-          <button
-            className="btn btn--danger"
-            type="button"
-            onClick={() => void resetUsers()}
-            disabled={isResetting}
-          >
-            {isResetting ? "Resetting..." : "Reset all players"}
-          </button>
-          <button className="btn btn--primary" type="button" onClick={() => resetPoints()}>
-            Reset Points {/* For testing only. Remove this button in production. */}
-         </button>
-          <button className="btn btn--primary" type="button" onClick={() => resetDayCompleted()}>
-            Reset Day Completed {/* For testing only. Remove this button in production. */}
-          </button>
-          <p>Completed: {user?.day_completed ? "Yes" : "No"}</p>
-          {resetMessage && <p role="status">{resetMessage}</p>}
+          <div className="admin-card__actions">
+            <button
+              className="lib-btn lib-btn--destructive t-base-b"
+              type="button"
+              onClick={() => void resetUsers()}
+              disabled={isResetting}
+            >
+              {isResetting ? "Resetting..." : "Reset all players"}
+            </button>
+            {/* For testing only. Remove these two buttons in production. */}
+            <button className="lib-btn lib-btn--secondary t-base-b" type="button" onClick={() => resetPoints()}>
+              Reset Points
+            </button>
+            <button className="lib-btn lib-btn--secondary t-base-b" type="button" onClick={() => resetDayCompleted()}>
+              Reset Day Completed
+            </button>
+          </div>
+          <p className="t-sm-b">Completed today: {user?.day_completed ? "Yes" : "No"}</p>
+          {resetMessage && <p className="t-sm-r" role="status">{resetMessage}</p>}
         </section>
 
-        <div className="admin-table-wrapper">
+        <SectionTitle title={`Question bank (${questions.length})`} />
+        <div className="admin-table-wrap">
           <table className="admin-table">
             <thead>
               <tr>
@@ -302,8 +298,10 @@ function Admin() {
             </tbody>
           </table>
         </div>
+        </div>
       </div>
-    </section>
+      <TabBar active="admin" />
+    </div>
   );
 }
 

@@ -1,0 +1,8 @@
+/* Style entry point. Order matters: the designer's kit first (tokens →
+   base → components → screens → motion), then the app's own additions. */
+@import "./ds/tokens.css";
+@import "./ds/base.css";
+@import "./ds/components.css";
+@import "./ds/screens.css";
+@import "./ds/motion.css";
+@import "./app.css";

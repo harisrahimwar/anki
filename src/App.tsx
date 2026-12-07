@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router";
-import BottomNav from "./BottomNav";
+import { Outlet } from "react-router";
+import { EmptyCard, PageHeader, Skeleton } from "./components";
 import Start from "./Start";
 import Username from "./Username";
 import { captureMsisdn, type MsisdnStatus } from "./lib/cdsdk";
@@ -43,8 +43,6 @@ function App() {
   const [hasStarted, setHasStarted] = useState(false);
   const [msisdn, setMsisdn] = useState<MsisdnStatus>({ state: "loading" });
   const [player, setPlayer] = useState<PlayerStatus>({ state: "waiting" });
-  // Which page is open; used to hide the footer during the quiz
-  const { pathname } = useLocation();
 
   // Asks Supabase whether this MSISDN is already a player, and records the answer.
   // `isCurrent` lets the caller ignore the answer if the screen has gone away.
@@ -189,57 +187,7 @@ function App() {
     return reset;
   }
 
-  // 1) Everyone sees the start page first
-  if (!hasStarted) {
-    return (
-      <Start msisdn={msisdn} player={player} onStart={() => setHasStarted(true)} />
-    );
-  }
-
-  // 2) After pressing start, we may still be waiting on the CDSDK or Supabase
-  if (player.state === "waiting" || player.state === "checking") {
-    return (
-      <main>
-        <header className="screen-header">
-          <h1>Welcome!</h1>
-        </header>
-        <div className="sheet">
-          <p role="status">Loading your profile...</p>
-        </div>
-      </main>
-    );
-  }
-
-  // 3) A first-time player picks a name, which creates their Supabase row
-  if (player.state === "new") {
-    return <Username onSubmit={registerPlayer} />;
-  }
-
-  // 4) The lookup failed (e.g. no connection): let them retry it
-  if (player.state === "error") {
-    return (
-      <main>
-        <header className="screen-header">
-          <h1>Welcome!</h1>
-        </header>
-        <div className="sheet">
-          <p role="alert">Could not load your profile: {player.message}</p>
-          <button
-            className="btn btn--primary"
-            type="button"
-            onClick={() => {
-              if (msisdn.state === "captured") void lookUpPlayer(msisdn.msisdn);
-            }}
-          >
-            Try again
-          </button>
-        </div>
-      </main>
-    );
-  }
-
-  // 5) Registered players (and guests without an MSISDN) go on to the pages:
-  //    Home ("/"), Quiz ("/quiz") and Admin ("/admin")
+  // What every page receives through the Outlet (see AppOutletContext)
   const context: AppOutletContext = {
     msisdn,
     player,
@@ -253,35 +201,73 @@ function App() {
     onCompleteQuiz: completeQuiz,
   };
 
-  // The page, plus the footer tab bar (Home / Leaderboard / Admin).
-  // The footer is hidden during the quiz so it can't be left by accident.
-  const showNav = pathname !== "/quiz";
-  return (
-    <div className="app-shell">
-      <Outlet context={context} />
-      {showNav && <BottomNav />}
-    </div>
-  );
-}
+  // Every screen sits inside the kit's ".app" frame: phone-width, full
+  // height, white. Each screen scrolls inside it (see styles/ds/base.css).
+  return <div className="app">{renderScreen()}</div>;
 
-// Chevron icons from the design prototype (i-chevron-left / i-chevron-right)
-export function ChevronIcon({ direction }: { direction: "left" | "right" }) {
-  return (
-    <svg
-      className="icon"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={direction === "left" ? "M15 18L9 12L15 6" : "M9 18L15 12L9 6"} />
-    </svg>
-  );
+  // Picks which screen to show, in this order:
+  function renderScreen() {
+    // 1) Everyone sees the start page first
+    if (!hasStarted) {
+      return (
+        <Start msisdn={msisdn} player={player} onStart={() => setHasStarted(true)} />
+      );
+    }
+
+    // 2) After pressing start, we may still be waiting on the CDSDK or Supabase.
+    //    Shows the kit's skeleton placeholders in the shape of the Home page.
+    if (player.state === "waiting" || player.state === "checking") {
+      return (
+        <div className="screen" aria-busy="true">
+          <div className="screen__scroll">
+            <PageHeader title="Daily Quiz" />
+            <div className="page-body">
+              <p className="t-sm-r c-secondary" role="status">Loading your profile...</p>
+              <div className="stat-row">
+                <Skeleton height={59} style={{ flex: 1 }} />
+                <Skeleton height={59} style={{ flex: 1 }} />
+              </div>
+              <Skeleton height={200} />
+              <Skeleton height={86} />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // 3) A first-time player picks a name, which creates their Supabase row
+    if (player.state === "new") {
+      return <Username onSubmit={registerPlayer} />;
+    }
+
+    // 4) The lookup failed (e.g. no connection): let them retry it
+    if (player.state === "error") {
+      return (
+        <div className="screen">
+          <div className="screen__scroll">
+            <PageHeader title="Daily Quiz" />
+            <div className="page-body">
+              <EmptyCard
+                icon="wifi-off"
+                warn
+                title="Couldn't load your profile"
+                text={player.message}
+                actionLabel="Try again"
+                onAction={() => {
+                  if (msisdn.state === "captured") void lookUpPlayer(msisdn.msisdn);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // 5) Registered players (and guests without an MSISDN) go on to the pages:
+    //    Home ("/"), Quiz ("/quiz"), Leaderboard ("/leaderboard") and Admin ("/admin").
+    //    Each page draws its own tab bar (the quiz has none).
+    return <Outlet context={context} />;
+  }
 }
 
 export default App;

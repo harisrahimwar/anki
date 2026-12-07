@@ -3,6 +3,7 @@ import globe from "./assets/start/globe.webp";
 import passport from "./assets/start/passport.webp";
 import ticket from "./assets/start/ticket.webp";
 
+import { Button3D } from "./components";
 import type { MsisdnStatus } from "./lib/cdsdk";
 import type { PlayerStatus } from "./lib/users";
 
@@ -15,48 +16,51 @@ type StartProps = {
 // Start page from the design prototype (CD Flash Cards.html, "Landing" screen)
 function Start({ msisdn, player, onStart }: StartProps) {
   return (
-    <main className="start">
-      <header className="start__top-bar">
-        <div className="wordmark">
+    <div className="screen screen--white">
+      <div className="screen__scroll">
+        <header className="start-top">
           <PlaneIcon />
-          <span className="wordmark__text">Pocket Passport</span>
+          <span className="t-base-b">Pocket Passport</span>
+        </header>
+
+        {/* Landing hero / Travel (3D globe, passport, ticket, airplane) on the
+            kit's navy hero colour */}
+        <div className="start-hero" aria-hidden="true">
+          <div className="start-scene">
+            <img className="is-ticket" src={ticket} alt="" />
+            <img className="is-globe" src={globe} alt="" />
+            <img className="is-passport" src={passport} alt="" />
+            <img className="is-airplane" src={airplane} alt="" />
+          </div>
         </div>
-      </header>
 
-      {/* Landing hero / Travel (3D globe, passport, ticket, airplane) */}
-      <div className="start__scene" aria-hidden="true">
-        <img className="start__item start__item--ticket" src={ticket} alt="" />
-        <img className="start__item start__item--globe" src={globe} alt="" />
-        <img className="start__item start__item--passport" src={passport} alt="" />
-        <img className="start__item start__item--airplane" src={airplane} alt="" />
+        <section className="page-body start-body" aria-labelledby="start-title">
+          <h2 className="t-h3" id="start-title">
+            Let's learn about your travel destination
+          </h2>
+          <p className="t-base-r c-secondary">
+            Pick the country you're in and flip through bite-sized travel trivia.
+          </p>
+          <Button3D variant="primary" onClick={onStart}>
+            Choose my destination
+          </Button3D>
+          <p className="t-xs-r c-tertiary">No scores, no pressure. Just fun facts.</p>
+          {/* Temporary: shows whether the CDSDK gave us the customer's number */}
+          <p className="debug-line t-xs-r" role="status">
+            MSISDN:{" "}
+            {msisdn.state === "loading"
+              ? "checking…"
+              : msisdn.state === "captured"
+                ? msisdn.msisdn
+                : `not captured (${msisdn.reason})`}
+          </p>
+          {/* Temporary: shows what Supabase said about this MSISDN */}
+          <p className="debug-line t-xs-r" role="status">
+            Player: {describePlayer(player)}
+          </p>
+        </section>
       </div>
-
-      <section className="sheet start__sheet" aria-labelledby="start-title">
-        <h2 className="start__title" id="start-title">
-          Let's learn about your travel destination
-        </h2>
-        <p className="start__body">
-          Pick the country you're in and flip through bite-sized travel trivia.
-        </p>
-        <button className="btn btn--primary" type="button" onClick={onStart}>
-          Choose my destination
-        </button>
-        <p className="start__note">No scores, no pressure. Just fun facts.</p>
-        {/* Temporary: shows whether the CDSDK gave us the customer's number */}
-        <p className="msisdn-check" role="status">
-          MSISDN:{" "}
-          {msisdn.state === "loading"
-            ? "checking…"
-            : msisdn.state === "captured"
-              ? msisdn.msisdn
-              : `not captured (${msisdn.reason})`}
-        </p>
-        {/* Temporary: shows what Supabase said about this MSISDN */}
-        <p className="msisdn-check" role="status">
-          Player: {describePlayer(player)}
-        </p>
-      </section>
-    </main>
+    </div>
   );
 }
 
@@ -82,7 +86,7 @@ function describePlayer(player: PlayerStatus): string {
 function PlaneIcon() {
   return (
     <svg
-      className="icon"
+      className="ic"
       width="24"
       height="24"
       viewBox="0 0 24 24"

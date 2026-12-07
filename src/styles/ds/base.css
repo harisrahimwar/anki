@@ -1,0 +1,129 @@
+/* =========================================================
+   BASE — app root, text styles, shell pieces
+   (Status bar, NGCA Page Header, NGCA tabs, CD/SectionTitle,
+   Badge, CD/Dialog, CD/SheetHeader, scrim)
+   ========================================================= */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  background: var(--gray-100);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
+button:disabled { cursor: default; }
+p, h1, h2, h3, h4, h5 { margin: 0; }
+svg { display: block; flex-shrink: 0; }
+:focus-visible { outline: 2px solid var(--bright-blue-500); outline-offset: 2px; }
+
+/* ---------- Library text styles ---------- */
+.t-h1 { font: 700 28px/36px var(--font-heading); letter-spacing: -1px; }
+.t-h2 { font: 700 26px/34px var(--font-heading); }
+.t-h3 { font: 700 22px/30px var(--font-heading); }
+.t-h4 { font: 700 20px/28px var(--font-heading); }
+.t-h5 { font: 700 18px/22px var(--font-heading); }
+.t-lg-b { font: 700 18px/26px var(--font-body); }
+.t-base-b { font: 700 16px/22px var(--font-body); }
+.t-base-r { font: 400 16px/22px var(--font-body); }
+.t-sm-b { font: 700 14px/20px var(--font-body); }
+.t-sm-r { font: 400 14px/20px var(--font-body); }
+.t-xs-b { font: 700 12px/18px var(--font-body); }
+.t-xs-r { font: 400 12px/18px var(--font-body); }
+.t-xxs-b { font: 700 10px/16px var(--font-body); }
+.c-secondary { color: var(--text-secondary); }
+.c-tertiary { color: var(--text-tertiary); }
+
+/* ---------- App root ----------
+   Fills the web view. On wide screens it stays phone-width and centred.
+   The host app owns the device status bar; safe areas are respected. */
+.app {
+  position: relative; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto;
+  background: var(--base-white); overflow: hidden; isolation: isolate;
+}
+.screen-host { position: absolute; inset: 0; }
+.overlay-host { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+.overlay-host > * { pointer-events: auto; }
+.toast-host {
+  position: absolute; z-index: 60; left: 0; right: 0; bottom: 112px;
+  display: flex; justify-content: center; pointer-events: none;
+}
+.fx-host { position: absolute; inset: 0; z-index: 55; pointer-events: none; overflow: hidden; }
+
+/* ---------- Screen layouts ---------- */
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--gray-50); }
+.screen--white { background: var(--base-white); }
+.screen__scroll { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.screen__scroll::-webkit-scrollbar { display: none; }
+.screen__pinned {
+  flex-shrink: 0; padding: 12px 16px; background: var(--base-white);
+  border-top: 1px solid var(--gray-200);
+}
+.page-body { display: flex; flex-direction: column; gap: 20px; padding: 16px; }
+.page-body--g16 { gap: 16px; }
+.page-body--g12 { gap: 12px; padding-bottom: 32px; }
+.page-body--pb24 { padding-bottom: 24px; }
+
+/* ---------- NGCA Page Header ---------- */
+.ngca-header { background: var(--base-white); padding-top: env(safe-area-inset-top, 0px); flex-shrink: 0; }
+.ngca-header__nav { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; height: 56px; }
+.ngca-header__right { display: flex; gap: 12px; }
+.ngca-header__title { padding: 8px 16px 32px; color: var(--base-black); }
+.nav-btn {
+  width: 40px; height: 40px; border-radius: 50px; background: var(--gray-50);
+  display: grid; place-items: center; color: var(--gray-700);
+}
+.nav-btn--dark { color: var(--base-black); }
+.ngca-header--shrink .ngca-header__bar { position: relative; height: 65px; display: flex; align-items: center; justify-content: center; }
+.ngca-header--shrink .nav-btn { position: absolute; left: 16px; top: 12px; }
+.ngca-header--shrink .ngca-header__title { padding: 5px 0 0; }
+
+/* ---------- CD/SectionTitle ---------- */
+.section-title { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+.section-title__link { display: inline-flex; align-items: center; gap: 2px; color: var(--text-brand-primary); }
+
+/* ---------- NGCA tabs ---------- */
+.ngca-tabs--primary { display: flex; background: var(--gray-50); border-radius: var(--rounded-full); }
+.ngca-tabs--primary.is-fill > * { flex: 1; }
+.ngca-tab-p {
+  height: 48px; padding: 12px 16px; border-radius: var(--rounded-full);
+  color: var(--gray-500); text-align: center; white-space: nowrap;
+}
+.ngca-tab-p.is-checked { background: var(--bright-blue-700); color: var(--base-white); padding: 8px 16px; }
+.ngca-tabs--secondary { display: flex; gap: 8px; border-bottom: 1px solid var(--gray-200); height: 44px; }
+.ngca-tab-s { padding: 0 12px 8px; color: var(--gray-500); white-space: nowrap; display: flex; align-items: center; margin-bottom: -1px; }
+.ngca-tab-s.is-checked { color: var(--navy-blue-500); box-shadow: inset 0 -2px 0 var(--bright-blue-500); }
+
+/* ---------- Badge (library, sm) ---------- */
+.badge { display: inline-flex; align-items: center; height: 22px; padding: 2px 8px; border-radius: var(--rounded-full); white-space: nowrap; }
+.badge--primary { background: var(--bright-blue-500); color: var(--base-white); }
+.badge--success { background: var(--success-500); color: var(--success-50); }
+.badge--gray { background: var(--gray-100); color: var(--gray-700); }
+
+/* ---------- Scrim / Sheet / Dialog ---------- */
+.scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .6); }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 730px;
+  background: var(--base-white); border-radius: 16px 16px 0 0;
+  display: flex; flex-direction: column;
+}
+.sheet__header { padding: 8px 16px 4px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.sheet__handle { width: 40px; height: 4px; border-radius: 2px; background: var(--gray-300); }
+.sheet__row { align-self: stretch; display: flex; align-items: center; justify-content: space-between; height: 36px; }
+.sheet__close { width: 36px; height: 36px; border-radius: var(--rounded-full); background: var(--gray-100); display: grid; place-items: center; color: var(--text-primary); }
+.sheet__content { overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 32px; scrollbar-width: none; }
+.dialog {
+  position: absolute; left: 24px; right: 24px; top: 50%; transform: translateY(-50%);
+  background: var(--base-white); border-radius: var(--radius-dialog); padding: 24px;
+  display: flex; flex-direction: column; gap: 16px; align-items: center; text-align: center;
+  box-shadow: var(--shadow-lg);
+}
+.dialog__icon { width: 48px; height: 48px; border-radius: 999px; background: var(--error-50); color: var(--error-600); display: grid; place-items: center; }
+.dialog__text { display: flex; flex-direction: column; gap: 6px; }
+.dialog__actions { align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
+.lib-btn {
+  height: 46px; border-radius: var(--rounded-full); padding: 12px 16px;
+  display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-xs);
+}
+.lib-btn--destructive { background: var(--error-600); border: 1px solid var(--error-600); color: var(--base-white); }
+.lib-btn--secondary { background: var(--base-white); border: 1px solid var(--gray-300); color: var(--gray-700); }

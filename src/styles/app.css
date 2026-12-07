@@ -1,0 +1,93 @@
+/* =========================================================
+   APP — styles for things the designer's kit (styles/ds/*)
+   doesn't cover, built only from its tokens and text styles.
+   The kit files are the source of truth: don't edit them;
+   add or override here instead.
+   ========================================================= */
+
+/* ---------- App root (adapts .app from ds/base.css) ----------
+   The kit's .app sets the font only on <body>; React renders inside
+   #root, so make sure #root fills the screen too. */
+#root { height: 100%; }
+
+/* Scroll area padding so the last item isn't hidden by the tab bar */
+.page-body--tabbed { padding-bottom: 32px; }
+
+/* Header subtitle under the page title (Home greeting) */
+.ngca-header__title .ngca-header__sub { display: block; margin-top: 4px; color: var(--text-secondary); }
+
+/* ---------- Avatar: initial letter (no profile pictures yet) ----------
+   Same size and Digi-yellow fill as the kit's Profile picture */
+.avatar--initial { display: grid; place-items: center; color: var(--navy-blue-900); font: 700 16px/1 var(--font-heading); }
+.avatar--initial.avatar--68 { font-size: 26px; }
+
+/* ---------- Tab bar with three tabs (Home / Leaderboard / Admin) ---------- */
+.tab-bar--3 { justify-content: space-around; }
+/* Admin's icon is always red, active or not */
+.tab-item--admin .tab-item__icon,
+.tab-item--admin.is-active .tab-item__icon { color: var(--error-600); }
+.tab-item--admin.is-active .tab-item__icon { background: var(--error-50); }
+/* Tab items are links here, not buttons */
+a.tab-item { text-decoration: none; }
+
+/* ---------- Dialog: info variant (kit's icon is the red "warning" one) ---------- */
+.dialog__icon--info { background: var(--bright-blue-50); color: var(--bright-blue-700); }
+
+/* ---------- Guest note on Home ---------- */
+.guest-note { padding: 12px 16px; border-radius: var(--rounded-2xl); background: var(--gray-100); color: var(--text-secondary); }
+
+/* ---------- Quiz: points chip next to the streak pill ---------- */
+.quiz-topbar__row .mchip { height: 28px; }
+
+/* ---------- Results screen (ResultsCard on its own scrolling screen) ---------- */
+.results-screen { background: var(--gray-50); }
+.results-scroll { display: flex; justify-content: center; padding: 24px 20px 40px; }
+.results-scroll .results-card { width: 100%; max-width: 335px; }
+.results-card__sub { color: var(--bright-blue-200); }
+.results-save { text-align: center; color: var(--text-secondary); }
+.results-save--error { color: var(--error-700); }
+
+/* ---------- Leaderboard ---------- */
+.podium-place__ring .avatar { border: 0; }
+.leader-row__points { white-space: nowrap; }
+
+/* ---------- Start page (landing hero from the earlier prototype) ---------- */
+.start-top { display: flex; align-items: center; gap: 8px; height: 56px; padding: 8px 16px; color: var(--navy-blue-900); }
+.start-top svg { color: var(--bright-blue-500); }
+.start-hero { flex-shrink: 0; position: relative; height: 230px; background: var(--navy-blue-900); overflow: hidden; }
+.start-scene { position: absolute; left: 50%; top: 14px; width: 360px; height: 210px; transform: translateX(-50%); pointer-events: none; }
+.start-scene img { position: absolute; display: block; }
+.start-scene .is-globe    { left: 102px;    top: 14px;     width: 156px;   height: 178px; }
+.start-scene .is-passport { left: 34px;     top: 84.11px;  width: 95.28px; height: 107.45px; }
+.start-scene .is-ticket   { left: 232.55px; top: 106px;    width: 98.18px; height: 102.23px; }
+.start-scene .is-airplane { left: 226px;    top: -10.33px; width: 126.76px; height: 101.84px; }
+.start-body { align-items: center; text-align: center; padding-top: 24px; }
+.start-body > p, .start-body > h2 { width: 100%; }
+.debug-line { color: var(--text-tertiary); word-break: break-word; }
+
+/* ---------- Form fields (kit has no input component; library look) ---------- */
+.form { display: flex; flex-direction: column; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; color: var(--text-secondary); }
+.field input,
+.field select {
+  width: 100%; height: 48px; padding: 0 14px;
+  border: 1.5px solid var(--gray-300); border-radius: var(--rounded-lg);
+  background: var(--base-white); color: var(--text-primary);
+  font: 400 16px/22px var(--font-body);
+}
+.field input:focus, .field select:focus { outline: none; border-color: var(--bright-blue-500); box-shadow: 0 0 0 3px var(--bright-blue-50); }
+.form-error { color: var(--error-700); }
+
+/* ---------- Admin ---------- */
+.admin-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--rounded-2xl); background: var(--base-white); border: 1px solid var(--gray-200); box-shadow: 0 var(--base-chip) 0 var(--gray-200); }
+.admin-card--testing { border-color: var(--error-500); box-shadow: 0 var(--base-chip) 0 var(--error-500); background: var(--error-50); }
+.admin-card__actions { display: flex; flex-direction: column; gap: 8px; }
+.admin-table-wrap { overflow-x: auto; border-radius: var(--rounded-2xl); border: 1px solid var(--gray-200); background: var(--base-white); }
+.admin-table { width: 100%; min-width: 640px; border-collapse: collapse; font: 400 14px/20px var(--font-body); }
+.admin-table th { padding: 10px 12px; text-align: left; background: var(--gray-50); color: var(--text-secondary); font: 700 12px/18px var(--font-body); border-bottom: 1px solid var(--gray-200); }
+.admin-table td { padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--gray-100); }
+.admin-table tr:last-child td { border-bottom: 0; }
+ol.leader-list { margin: 0; padding: 0; list-style: none; }
+/* Page header without its nav row: give the title the space the row had */
+.ngca-header--no-nav .ngca-header__title { padding-top: 24px; padding-bottom: 24px; }
+.results-card__footer .sbtn { align-self: center; }

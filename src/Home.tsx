@@ -1,12 +1,30 @@
 import { useState } from "react";
 import { useNavigate, useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
-import { FlameIcon, SparkIcon } from "./icons";
+import {
+  Button3D,
+  Dialog,
+  MultiplierChip,
+  PageHeader,
+  SectionTitle,
+  StatPill,
+  TabBar,
+} from "./components";
 import StreakWeek from "./StreakWeek";
+
+// Today's date for the hero card, e.g. "Mon 7 Dec"
+function todayLabel() {
+  return new Date().toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
 
 // Home page: shown after the start page (and the name prompt for new players).
 // Shows the player's name, Spark Points and streak from "quizusers",
-// and the button that starts the daily quiz.
+// this week's streak strip, and the card that starts the daily quiz.
+// Layout follows the kit's Home screen (Q-01).
 function Home() {
   const { player } = useOutletContext<AppOutletContext>();
   const navigate = useNavigate();
@@ -14,12 +32,12 @@ function Home() {
   // Registered players have a saved row; guests (no MSISDN) don't
   const user = player.state === "registered" ? player.user : null;
 
-  // Whether the "already played today" popup is open
+  // Whether the "already played today" dialog is open
   const [showDoneMessage, setShowDoneMessage] = useState(false);
 
-  // CTA click: start the quiz, unless today's quiz is already done.
+  // Hero card button: start the quiz, unless today's quiz is already done.
   // A click handler can't display JSX it returns, so instead it flips
-  // state, and the popup below renders because of that state.
+  // state, and the dialog below renders because of that state.
   function startQuiz() {
     if (user?.day_completed) {
       setShowDoneMessage(true);
@@ -29,78 +47,68 @@ function Home() {
   }
 
   return (
-    <main>
-      <header className="screen-header">
-        <div className="home-header__title">
-          <span className="home-header__eyebrow">
-            {user ? "WELCOME BACK" : "WELCOME"}
-          </span>
-          <h1>{user ? user.name : "Guest"}</h1>
-        </div>
-      </header>
+    <div className="screen">
+      <div className="screen__scroll">
+        <PageHeader
+          title={user ? `Hi, ${user.name}` : "Hi, Guest"}
+          sub="Welcome to the Daily Quiz"
+        />
 
-      <div className="sheet home">
-        <h2 className="home__heading">Your progress</h2>
-
-        {/* Stat cards: values come straight from the player's Supabase row.
-            Guests show a dash, because they have nothing saved. */}
-        <div className="home__stats">
-          <div className="stat-card">
-            <span className="stat-card__icon stat-card__icon--points">
-              <SparkIcon size={20} />
-            </span>
-            <span className="stat-card__value">{user ? user.points : "–"}</span>
-            <span className="stat-card__label">Spark Points</span>
+        <div className="page-body page-body--tabbed">
+          {/* Stat pills: values come straight from the player's Supabase row.
+              Guests show a dash, because they have nothing saved. */}
+          <div className="stat-row">
+            <StatPill type="streak" value={user ? user.streak : "–"} label="day streak" />
+            <StatPill type="points" value={user ? user.points : "–"} label="Spark Points" />
           </div>
-          <div className="stat-card">
-            <span className="stat-card__icon stat-card__icon--streak">
-              <FlameIcon size={20} />
-            </span>
-            <span className="stat-card__value">{user ? user.streak : "–"}</span>
-            <span className="stat-card__label">Day streak</span>
-          </div>
-        </div>
 
-        {/* Monday–Sunday streak tracker; guests have no streak, so it shows 0 */}
-        <StreakWeek streak={user ? user.streak : 0} />
+          {!user && (
+            <p className="guest-note t-sm-r">
+              You're playing as a guest, so points and streaks aren't saved.
+            </p>
+          )}
 
-        {!user && (
-          <p className="home__note">
-            You're playing as a guest, so points and streaks aren't saved.
-          </p>
-        )}
+          {/* DQ/QuizHeroCard (Ready): the call to action for today's quiz */}
+          <section className="hero-card">
+            <div className="hero-card__top">
+              <span className="hero-card__overline t-xs-b">Today · {todayLabel()}</span>
+              {user && user.streak > 0 && (
+                <MultiplierChip type="streak">{user.streak}-day streak</MultiplierChip>
+              )}
+            </div>
+            <h2 className="hero-card__title t-h4">Daily Quiz</h2>
+            <p className="hero-card__sub t-sm-r">
+              {"5 questions · general trivia\nEarn Spark Points for every one you get right"}
+            </p>
+            <Button3D variant="yellow" onClick={startQuiz}>
+              Take the Daily Quiz!
+            </Button3D>
+          </section>
 
-        {/* Call to action: takes the player to the quiz route */}
-        <div className="home__cta">
-          <p className="home__cta-text">5 questions. Earn Spark Points for every one you get right.</p>
-          <button className="btn btn--primary" type="button" onClick={startQuiz}>
-            Take the Daily Quiz!
-          </button>
+          {/* Monday–Sunday streak strip; guests have no streak, so it shows 0 */}
+          <SectionTitle title="This week" />
+          <StreakWeek streak={user ? user.streak : 0} />
         </div>
       </div>
 
-      {/* Popup: only rendered while showDoneMessage is true.
-          Clicking the dark backdrop or "Got it" closes it. */}
+      <TabBar active="home" />
+
+      {/* Dialog: only rendered while showDoneMessage is true.
+          "Got it" or a tap on the dark scrim closes it. */}
       {showDoneMessage && (
-        <div className="popup-backdrop" onClick={() => setShowDoneMessage(false)}>
-          <div
-            className="popup"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="popup-title"
-            onClick={(event) => event.stopPropagation()} // clicks inside don't close it
-          >
-            <h2 id="popup-title" className="popup__title">You've played today!</h2>
-            <p className="popup__text">
-              You've already completed today's quiz. Come back tomorrow for a new set of questions.
-            </p>
-            <button className="btn btn--primary" type="button" onClick={() => setShowDoneMessage(false)}>
-              Got it
-            </button>
-          </div>
-        </div>
+        <Dialog
+          icon="clock"
+          tone="info"
+          title="You've played today!"
+          body="You've already completed today's quiz. Come back tomorrow for a new set of questions."
+          onClose={() => setShowDoneMessage(false)}
+        >
+          <Button3D variant="primary" onClick={() => setShowDoneMessage(false)}>
+            Got it
+          </Button3D>
+        </Dialog>
       )}
-    </main>
+    </div>
   );
 }
 

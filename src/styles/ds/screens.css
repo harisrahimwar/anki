@@ -1,0 +1,68 @@
+/* =========================================================
+   SCREENS — layout only (components carry their own look)
+   ========================================================= */
+
+/* ---------- Quiz screen (fixed, no scroll) ---------- */
+.screen--quiz { background: var(--base-white); }
+.quiz-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.quiz-stage > .quiz-body, .quiz-stage > .action-bar { position: relative; z-index: 1; }
+.quiz-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; padding: 16px; overflow-y: auto; scrollbar-width: none; }
+.quiz-body::-webkit-scrollbar { display: none; }
+.quiz-body.has-feedback { padding-bottom: 260px; }
+.quiz-meta { display: flex; align-items: center; gap: 8px; min-height: 18px; color: var(--text-secondary); }
+.quiz-meta__label { flex: 1; text-transform: uppercase; }
+.quiz-q { color: var(--text-primary); }
+.quiz-hint { color: var(--text-secondary); margin-top: -8px; }
+.answers { display: flex; flex-direction: column; gap: 12px; }
+.sentence { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 10px; }
+.word-bank { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding-top: 24px; }
+.action-bar { flex-shrink: 0; padding: 16px 16px calc(32px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--gray-200); background: transparent; display: flex; flex-direction: column; gap: 12px; }
+.action-bar__hint { color: var(--text-secondary); text-align: center; }
+
+/* ---------- Home ---------- */
+.home-friends { padding: 4px 16px; }
+
+/* ---------- Streak sheet ---------- */
+.streak-hero { display: flex; align-items: center; gap: 16px; }
+.streak-hero__flame { width: 64px; height: 64px; border-radius: 50%; background: var(--digi-yellow-400); color: var(--navy-blue-900); display: grid; place-items: center; flex-shrink: 0; }
+.tier-list { display: flex; flex-direction: column; gap: 8px; }
+.tier { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: var(--rounded-2xl); border: 1px solid var(--gray-200); }
+.tier.is-current { border: 0; background: var(--digi-yellow-50); padding: 13px 17px; }
+
+/* ---------- Leaderboard ---------- */
+.reset-note { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.not-ranked { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--rounded-2xl); background: var(--digi-yellow-50); }
+.not-ranked__row { display: flex; align-items: center; gap: 12px; }
+.not-ranked__icon { width: 40px; height: 40px; border-radius: 50%; background: var(--digi-yellow-400); color: var(--navy-blue-900); display: grid; place-items: center; flex-shrink: 0; }
+
+/* ---------- Friends ---------- */
+.steps { display: flex; gap: 8px; align-items: stretch; }
+.step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 8px; border-radius: var(--rounded-2xl); background: var(--base-white); border: 1px solid var(--gray-200); text-align: center; }
+.step__num { width: 28px; height: 28px; border-radius: 50%; background: var(--digi-yellow-400); color: var(--navy-blue-900); display: grid; place-items: center; }
+
+/* ---------- Rewards ---------- */
+.rewards-summary { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: var(--rounded-2xl); background: var(--navy-blue-900); box-shadow: 0 var(--base-hero) 0 var(--navy-blue-800); color: var(--base-white); }
+.rewards-summary__icon { width: 48px; height: 48px; border-radius: 50%; background: var(--digi-yellow-400); color: var(--navy-blue-900); display: grid; place-items: center; flex-shrink: 0; }
+.rewards-summary__text { display: flex; flex-direction: column; gap: 2px; }
+.month-label { color: var(--text-secondary); }
+.reward-group { display: flex; flex-direction: column; gap: 10px; }
+.reward-detail { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 8px 16px 32px; text-align: center; }
+.reward-detail__tile { width: 80px; height: 80px; border-radius: var(--rounded-2xl); background: var(--digi-yellow-50); color: var(--digi-yellow-800); display: grid; place-items: center; }
+.reward-detail__box { align-self: stretch; text-align: left; padding: 16px; border-radius: var(--rounded-2xl); background: var(--gray-50); display: flex; flex-direction: column; gap: 12px; }
+.reward-detail__box > div { display: flex; flex-direction: column; gap: 2px; }
+.reward-detail__box .t-xs-b { color: var(--text-secondary); }
+.reward-detail .btn3d { align-self: stretch; }
+
+/* ---------- Added for prototype: empty / loading / error / how it works ---------- */
+.empty-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 16px; text-align: center; border-radius: var(--rounded-2xl); background: var(--base-white); border: 1px solid var(--gray-200); }
+.empty-card__icon { width: 48px; height: 48px; border-radius: 50%; background: var(--bright-blue-50); color: var(--bright-blue-700); display: grid; place-items: center; margin-bottom: 4px; }
+.empty-card--warn .empty-card__icon { background: var(--error-50); color: var(--error-500); }
+.empty-card .sbtn { margin-top: 8px; }
+.skel { background: var(--gray-200); border-radius: var(--rounded-2xl); position: relative; overflow: hidden; }
+.skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); transform: translateX(-100%); animation: skel 1.2s infinite; }
+@keyframes skel { to { transform: translateX(100%); } }
+.howto-list { display: flex; flex-direction: column; gap: 10px; }
+.howto-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: var(--rounded-2xl); background: var(--base-white); border: 1px solid var(--gray-200); }
+.howto-item__icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--bright-blue-50); color: var(--bright-blue-700); flex-shrink: 0; }
+.howto-item__text { display: flex; flex-direction: column; gap: 2px; }
+.chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; }

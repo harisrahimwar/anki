@@ -1,8 +1,18 @@
 import { useEffect, useState } from "react";
-import { Link, useOutletContext } from "react-router";
-import { ChevronIcon, type AppOutletContext } from "./App";
-import { SparkIcon } from "./icons";
-import { calculatePoints, type PointsAward } from "./lib/points";
+import { useNavigate, useOutletContext } from "react-router";
+import type { AppOutletContext } from "./App";
+import {
+  Button3D,
+  EmptyCard,
+  MultiplierChip,
+  PageHeader,
+  ProgressSegment,
+  ScoreLine,
+  SmallButton,
+  type SegmentState,
+} from "./components";
+import { Icon } from "./icons";
+import { calculatePoints, POINTS, type PointsAward } from "./lib/points";
 import type { QuizQuestionRow } from "./lib/questions";
 
 const QUESTIONS_PER_ROUND = 5;
@@ -42,10 +52,14 @@ function buildRound(pool: QuizQuestionRow[]): QuizQuestionRow[] {
 function Quiz() {
   const { questions: pool, isLoading, loadError, player, onCompleteQuiz } =
     useOutletContext<AppOutletContext>();
+  const navigate = useNavigate();
   const [questions, setQuestions] = useState<QuizQuestionRow[]>([]);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
+  // Right (true) or wrong (false) for each answered question, in order.
+  // Only used to colour the progress segments.
+  const [outcomes, setOutcomes] = useState<boolean[]>([]);
   const [isFinished, setIsFinished] = useState(false);
   // Points earned this round, and whether they've been saved to Supabase
   const [award, setAward] = useState<PointsAward | null>(null);
@@ -59,12 +73,16 @@ function Quiz() {
   const current = questions[index];
   const isAnswered = selected !== null;
   const isLast = index === questions.length - 1;
-  const answeredCount = index + (isAnswered ? 1 : 0);
+  const isCorrect = isAnswered && selected === current?.answerIndex;
+  const user = player.state === "registered" ? player.user : null;
 
+  // Tapping an answer submits it straight away (answers are locked once chosen)
   function choose(optionIndex: number) {
     if (isAnswered) return;
+    const correct = optionIndex === current.answerIndex;
     setSelected(optionIndex);
-    if (optionIndex === current.answerIndex) setScore((s) => s + 1);
+    setOutcomes((list) => [...list, correct]);
+    if (correct) setScore((s) => s + 1);
   }
 
   // Saves the finished quiz to Supabase (through App): adds this round's points
@@ -106,62 +124,62 @@ function Quiz() {
     setIndex(0);
     setSelected(null);
     setScore(0);
+    setOutcomes([]);
     setIsFinished(false);
     setAward(null);
     setSaveStatus(null);
   }
 
-  return (
-    <main>
-      <header className="screen-header quiz-header">
-        <Link className="icon-btn" to="/" aria-label="Back to home">
-          <ChevronIcon direction="left" />
-        </Link>
-        <div className="quiz-header__title">
-          <span className="quiz-header__eyebrow">QUIZ</span>
-          <h1>General Trivia</h1>
-        </div>
-        {/* The player's saved Spark Points total (comes from "quizusers") */}
-        {player.state === "registered" && (
-          <span className="points-pill" aria-label={`${player.user.points} Spark Points`}>
-            <SparkIcon />
-            {player.user.points}
-          </span>
-        )}
-      </header>
+  // One progress segment per question: green/red once answered,
+  // blue for the current one, grey for the rest
+  const segments: SegmentState[] = questions.map((_, i) =>
+    i < outcomes.length ? (outcomes[i] ? "correct" : "wrong") : i === index ? "current" : "todo",
+  );
 
-      <div className="sheet">
-        {loadError ? (
-          <p role="alert">Could not load questions: {loadError}</p>
-        ) : isLoading || (!current && pool.length > 0) ? (
-          <p>Loading questions...</p>
-        ) : !current ? (
-          <p>No questions have been added yet.</p>
-        ) : isFinished ? (
-          <section className="quiz-result" aria-live="polite">
-            <div className="quiz-result__score" aria-hidden="true">
-              <span>{score}</span>
-              <span className="quiz-result__total">/{questions.length}</span>
-            </div>
-            <h2 className="quiz-result__title">{resultTitle(score, questions.length)}</h2>
-            <p className="quiz-result__body">
-              You got {score} of {questions.length} questions right.
-            </p>
-
-            {/* Points breakdown for this round */}
-            {award && (
-              <div className="points-award">
-                {award.lines.map((line) => (
-                  <div className="points-award__row" key={line.label}>
-                    <span>{line.label}</span>
-                    <span>+{line.points}</span>
-                  </div>
-                ))}
-                <div className="points-award__row points-award__row--total">
-                  <span>Spark Points earned</span>
-                  <span>+{award.total}</span>
+  // ---------- Results (DQ/ResultsCard, final state) ----------
+  if (isFinished && award) {
+    return (
+      <div className="screen results-screen">
+        <div className="screen__scroll">
+          <div className="results-scroll">
+            <div className="results-card is-entering" aria-live="polite">
+              <div className="results-card__band">
+                <p className="results-card__overline t-xs-b">Daily Quiz · Complete</p>
+                <h2 className="results-card__title t-h4">
+                  {resultTitle(score, questions.length, user?.name)}
+                </h2>
+                <div className="score-big">
+                  <span className="t-h1">{award.total}</span>
+                  <span className="t-base-b">pts</span>
                 </div>
-                <p className="points-award__status" role="status">
+                <p className="results-card__sub t-sm-r">
+                  {score} of {questions.length} correct
+                </p>
+                <div className="results-card__segs">
+                  {segments.map((state, i) => (
+                    <ProgressSegment key={i} state={state} />
+                  ))}
+                </div>
+              </div>
+
+              {/* Points breakdown for this round (DQ/ScoreLine rows) */}
+              <div className="results-card__tally">
+                {award.lines.map((line) => (
+                  <ScoreLine
+                    key={line.label}
+                    type={line.label.toLowerCase().includes("bonus") ? "bonus" : "default"}
+                    label={line.label}
+                    value={`+${line.points}`}
+                  />
+                ))}
+                <ScoreLine type="total" label="Total" value={`${award.total} pts`} />
+              </div>
+
+              <div className="results-card__footer">
+                <p
+                  className={`results-save t-sm-r${saveStatus?.state === "error" ? " results-save--error" : ""}`}
+                  role="status"
+                >
                   {saveStatus?.state === "saving" && "Saving your progress..."}
                   {saveStatus?.state === "saved" &&
                     `Saved! You now have ${saveStatus.points} Spark Points and a ${saveStatus.streak}-quiz streak.`}
@@ -171,131 +189,143 @@ function Quiz() {
                     `Couldn't save your points: ${saveStatus.message}`}
                 </p>
                 {saveStatus?.state === "error" && (
-                  <button
-                    className="btn btn--secondary"
-                    type="button"
-                    onClick={() => void savePoints(award.total)}
-                  >
+                  <SmallButton variant="primary" onClick={() => void savePoints(award.total)}>
                     Try saving again
-                  </button>
+                  </SmallButton>
                 )}
-              </div>
-            )}
-            <div className="quiz-result__actions">
-              <button className="btn btn--primary" type="button" onClick={playAgain}>
-                Play again
-              </button>
-              <Link className="btn btn--tertiary" to="/">
-                Back to home
-              </Link>
-            </div>
-          </section>
-        ) : (
-          <>
-            <div className="progress">
-              <div className="progress__row">
-                <span className="progress__label" aria-live="polite">
-                  Question {index + 1} of {questions.length}
-                </span>
-                <span className="progress__score">Score {score}</span>
-              </div>
-              <div className="progress__track" aria-hidden="true">
-                <div
-                  className="progress__fill"
-                  style={{ width: `${(answeredCount / questions.length) * 100}%` }}
-                />
+                <Button3D variant="primary" onClick={() => navigate("/leaderboard")}>
+                  See leaderboard
+                </Button3D>
+                <Button3D variant="secondary" onClick={() => navigate("/")}>
+                  Back to home
+                </Button3D>
+                <Button3D variant="secondary" onClick={playAgain}>
+                  Play again
+                </Button3D>
               </div>
             </div>
-
-            <h2 className="quiz-question" id="quiz-question">
-              {current.question}
-            </h2>
-
-            <div className="quiz-options" role="group" aria-labelledby="quiz-question">
-              {current.options.map((option, optionIndex) => {
-                const state = !isAnswered
-                  ? ""
-                  : optionIndex === current.answerIndex
-                    ? "is-correct"
-                    : optionIndex === selected
-                      ? "is-wrong"
-                      : "is-dimmed";
-                return (
-                  <button
-                    key={`${index}-${option}`}
-                    className={`quiz-option ${state}`}
-                    type="button"
-                    onClick={() => choose(optionIndex)}
-                    disabled={isAnswered}
-                    aria-pressed={optionIndex === selected}
-                  >
-                    <span className="quiz-option__letter" aria-hidden="true">
-                      {state === "is-correct" ? (
-                        <CheckIcon />
-                      ) : state === "is-wrong" ? (
-                        <CrossIcon />
-                      ) : (
-                        LETTERS[optionIndex]
-                      )}
-                    </span>
-                    <span className="quiz-option__text">{option}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {isAnswered && (
-              <div className="quiz-feedback" role="status">
-                <span className="quiz-feedback__head">
-                  {selected === current.answerIndex ? "Correct!" : "Not quite"}
-                </span>
-                <p>
-                  The answer is {current.options[current.answerIndex]}.
-                </p>
-                <p className="quiz-feedback__meta">
-                  {current.category} · {current.difficulty}
-                </p>
-              </div>
-            )}
-
-            <button
-              className="btn btn--primary quiz-next"
-              type="button"
-              onClick={next}
-              disabled={!isAnswered}
-            >
-              {isLast ? "See results" : "Next question"}
-              {!isLast && <ChevronIcon direction="right" />}
-            </button>
-          </>
-        )}
+          </div>
+        </div>
       </div>
-    </main>
-  );
-}
+    );
+  }
 
-function resultTitle(score: number, total: number) {
-  if (score === total) return "Perfect score!";
-  if (score >= total - 1) return "So close!";
-  if (score >= Math.ceil(total / 2)) return "Nice work!";
-  return "Good try!";
-}
+  // ---------- Loading / error / no questions ----------
+  if (loadError || isLoading || !current) {
+    return (
+      <div className="screen screen--quiz">
+        <PageHeader variant="shrink" title="Daily Quiz" backTo="/" />
+        <div className="page-body">
+          {loadError ? (
+            <EmptyCard icon="wifi-off" warn title="Couldn't load questions" text={loadError} />
+          ) : isLoading || pool.length > 0 ? (
+            <p className="t-sm-r c-secondary" role="status">Loading questions...</p>
+          ) : (
+            <EmptyCard icon="book-open" title="No questions yet" text="Questions added on the Admin page will appear here." />
+          )}
+        </div>
+      </div>
+    );
+  }
 
-// Check and close icons from the design prototype (i-check / i-x)
-function CheckIcon() {
+  // ---------- Question (kit's Quiz screen, multiple choice) ----------
   return (
-    <svg className="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M13.3333 4L6 11.3333L2.66667 8" />
-    </svg>
+    <div className="screen screen--quiz">
+      <PageHeader variant="shrink" title="Daily Quiz" backTo="/" />
+
+      {/* DQ/QuizTopBar (timer off): progress segments + streak and points */}
+      <div className="quiz-topbar">
+        <div className="quiz-topbar__row">
+          <div className="quiz-topbar__segments">
+            {segments.map((state, i) => (
+              <ProgressSegment key={i} state={state} />
+            ))}
+          </div>
+          <span className="streak-pill t-sm-b" aria-label={`${user?.streak ?? 0}-day streak`}>
+            <Icon name="flame" size={16} />
+            {user?.streak ?? 0}
+          </span>
+          {/* The player's saved Spark Points total (registered players only) */}
+          {user && <MultiplierChip type="points">{user.points}</MultiplierChip>}
+        </div>
+      </div>
+
+      <div className="quiz-stage">
+        <div className={`quiz-body${isAnswered ? " has-feedback" : ""}`}>
+          <div className="quiz-meta">
+            <span className="quiz-meta__label t-xs-b" aria-live="polite">
+              Question {index + 1} of {questions.length} · {current.category}
+            </span>
+          </div>
+          <h2 className="quiz-q t-h3" id="quiz-question">
+            {current.question}
+          </h2>
+
+          {/* DQ/AnswerTile: default → (tap) → correct / wrong / disabled */}
+          <div className="answers" role="group" aria-labelledby="quiz-question">
+            {current.options.map((option, optionIndex) => {
+              const state = !isAnswered
+                ? "default"
+                : optionIndex === current.answerIndex
+                  ? "correct"
+                  : optionIndex === selected
+                    ? "wrong"
+                    : "disabled";
+              return (
+                <button
+                  key={`${index}-${option}`}
+                  type="button"
+                  className={`answer-tile tone-${state} dq-press${isAnswered ? " is-locked" : ""}`}
+                  onClick={() => choose(optionIndex)}
+                  aria-disabled={isAnswered || undefined}
+                  aria-pressed={optionIndex === selected}
+                >
+                  <span className="answer-tile__key t-sm-b">{LETTERS[optionIndex]}</span>
+                  <span className="answer-tile__label t-base-b">{option}</span>
+                  {state === "correct" && <Icon name="check" size={20} className="answer-tile__status" />}
+                  {state === "wrong" && <Icon name="x" size={20} className="answer-tile__status" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* DQ/FeedbackPanel: slides up once an answer is chosen */}
+      {isAnswered && (
+        <section
+          className={`feedback feedback--${isCorrect ? "correct" : "wrong"} is-entering`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="feedback__header">
+            <span className="feedback__icon">
+              <Icon name={isCorrect ? "check" : "x"} size={20} />
+            </span>
+            <h2 className="feedback__title t-h4">{isCorrect ? "Correct!" : "Not quite"}</h2>
+            {isCorrect && <MultiplierChip type="points">+{POINTS.perCorrect} pts</MultiplierChip>}
+          </div>
+          <p className={`feedback__msg ${isCorrect ? "t-sm-r" : "t-base-b"}`}>
+            {isCorrect
+              ? `${current.category} · ${current.difficulty}`
+              : `The answer is ${current.options[current.answerIndex]}.`}
+          </p>
+          <Button3D variant={isCorrect ? "success" : "error"} onClick={next}>
+            {isLast ? "See results" : isCorrect ? "Continue" : "Got it"}
+          </Button3D>
+        </section>
+      )}
+    </div>
   );
 }
 
-function CrossIcon() {
-  return (
-    <svg className="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M18 6L6 18M6 6L18 18" />
-    </svg>
-  );
+// Results title, with the player's name when we know it (kit copy)
+function resultTitle(score: number, total: number, name?: string) {
+  const who = name ? `, ${name}` : "";
+  if (score === total) return `Perfect score${who}!`;
+  if (score >= total - 1) return `Brilliant${who}!`;
+  if (score >= Math.ceil(total / 2)) return `Nice work${who}!`;
+  return `Good try${who}!`;
 }
 
 export default Quiz;
