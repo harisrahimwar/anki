@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Outlet } from "react-router";
+import { Outlet, useLocation } from "react-router";
+import BottomNav from "./BottomNav";
 import Start from "./Start";
 import Username from "./Username";
 import { captureMsisdn, type MsisdnStatus } from "./lib/cdsdk";
@@ -42,6 +43,8 @@ function App() {
   const [hasStarted, setHasStarted] = useState(false);
   const [msisdn, setMsisdn] = useState<MsisdnStatus>({ state: "loading" });
   const [player, setPlayer] = useState<PlayerStatus>({ state: "waiting" });
+  // Which page is open; used to hide the footer during the quiz
+  const { pathname } = useLocation();
 
   // Asks Supabase whether this MSISDN is already a player, and records the answer.
   // `isCurrent` lets the caller ignore the answer if the screen has gone away.
@@ -250,7 +253,15 @@ function App() {
     onCompleteQuiz: completeQuiz,
   };
 
-  return <Outlet context={context} />;
+  // The page, plus the footer tab bar (Home / Leaderboard / Admin).
+  // The footer is hidden during the quiz so it can't be left by accident.
+  const showNav = pathname !== "/quiz";
+  return (
+    <div className="app-shell">
+      <Outlet context={context} />
+      {showNav && <BottomNav />}
+    </div>
+  );
 }
 
 // Chevron icons from the design prototype (i-chevron-left / i-chevron-right)

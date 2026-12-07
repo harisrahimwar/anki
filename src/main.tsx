@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import Admin from "./Admin";
 import Home from "./Home";
+import Leaderboard from "./Leaderboard";
 import Quiz from "./Quiz";
 import "./style.css";
 
@@ -15,6 +16,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Home /> }, // home: name, points, streak, CTA
       { path: "quiz", element: <Quiz /> }, // the daily quiz
+      { path: "leaderboard", element: <Leaderboard /> }, // rankings + top-3 podium
       { path: "admin", element: <Admin /> },
     ],
   },

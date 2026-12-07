@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-07** — covers everything up to commit `4e6d9e2` ("Retake quiz pop out") plus the week streak tracker.
+> Last updated: **2026-12-07** — covers everything up to commit `4e6d9e2` ("Retake quiz pop out") plus the week streak tracker, leaderboard and footer.
 
 ## Contents
 
@@ -99,8 +99,10 @@ src/
   Username.tsx          First-visit "pick a name" screen
   Home.tsx              Home page: name, Spark Points, streak, "Take the Daily Quiz!"
   StreakWeek.tsx        Monday–Sunday streak tracker shown on Home
+  Leaderboard.tsx       Leaderboard page: top-3 podium + ranked list of all players
+  BottomNav.tsx         Footer tab bar: Home, Leaderboard, Admin (red icon)
   Quiz.tsx              The quiz: rounds, answering, results, points
-  icons.tsx             Shared icons: SparkIcon, FlameIcon
+  icons.tsx             Shared icons: Spark, Flame, FlameOutline, Home, Trophy, Shield
   Admin.tsx             Admin page: add questions, question table, testing tools
   style.css             All styles (design tokens + component styles)
   assets/start/*.webp   Start page images (globe, passport, ticket, airplane)
@@ -108,7 +110,7 @@ src/
     supabase.ts         Supabase client + typed table definitions
     cdsdk.ts            CDSDK wrapper: captureMsisdn()
     questions.ts        Question types, difficulties, column list
-    users.ts            Player functions: find, create, add points, delete all
+    users.ts            Player functions: find, create, record completion, leaderboard, delete all
     points.ts           Spark Points rules: POINTS, calculatePoints()
 docs/
   TECHNICAL.md          This document
@@ -131,6 +133,8 @@ flowchart TD
     Home["Home.tsx"]
     Quiz["Quiz.tsx"]
     Admin["Admin.tsx"]
+    Board["Leaderboard.tsx"]
+    Nav["BottomNav.tsx"]
     libC["lib/cdsdk.ts"]
     libU["lib/users.ts"]
     libQ["lib/questions.ts"]
@@ -144,7 +148,9 @@ flowchart TD
   end
 
   App --> Start & User
-  App -- "Outlet context" --> Home & Quiz & Admin
+  App -- "Outlet context" --> Home & Quiz & Admin & Board
+  App --> Nav
+  Board --> libU
   App --> libC --> SDK
   App --> libU --> libS
   App --> libS
@@ -169,9 +175,12 @@ flowchart TD
 |---|---|---|
 | `/` | `App` → `Home` (index route) | Name, Spark Points, streak, "Take the Daily Quiz!" |
 | `/quiz` | `App` → `Quiz` | The daily quiz |
-| `/admin` | `App` → `Admin` | Admin panel (linked from the Home header) |
+| `/leaderboard` | `App` → `Leaderboard` | Top-3 podium and every player's rank and points |
+| `/admin` | `App` → `Admin` | Admin panel |
 
-Both routes are children of `App`, so **every route goes through `App`'s gating** (start page, then profile).
+**Footer (`BottomNav`)**: `App` renders the page inside `.app-shell` and adds the footer tab bar (Home, Leaderboard, Admin) under it on every page **except `/quiz`**, so a round can't be left by tapping a tab. The tab for the open page is highlighted (`NavLink` adds `active`). The Admin icon is always red.
+
+All routes are children of `App`, so **every route goes through `App`'s gating** (start page, then profile).
 
 ### Flow when the app opens
 
@@ -192,6 +201,8 @@ flowchart TD
   gate -- "registered / guest" --> home["Home (/)"]
   home -- "Take the Daily Quiz!" --> quiz["Quiz (/quiz)"]
   quiz -- "back / Back to home" --> home
+  home <-- "footer tabs" --> board["Leaderboard (/leaderboard)"]
+  home <-- "footer tabs" --> admin["Admin (/admin)"]
 ```
 
 The MSISDN capture and the player lookup run **in the background while the start page is showing**. By the time the player presses the button, the answer is usually ready.
@@ -204,7 +215,8 @@ The MSISDN capture and the player lookup run **in the background while the start
 | Loading profile | inline in `App.tsx` | Start pressed while the player is `waiting` or `checking` | Placeholder text |
 | Username | `Username.tsx` | Player is `new` | Name input (2–20 characters) → creates the `quizusers` row |
 | Profile error | inline in `App.tsx` | Player is `error` | Error message + Try again |
-| Home | `Home.tsx` | `/`, player is `registered` or `guest` | Header: "WELCOME BACK" + name (guests: "WELCOME" / "Guest") and an Admin link. Two stat cards: Spark Points and Day streak (guests see "–" and a note). "Take the Daily Quiz!" goes to `/quiz`. "Reset Points" (testing) |
+| Home | `Home.tsx` | `/`, player is `registered` or `guest` | Header: "WELCOME BACK" + name (guests: "WELCOME" / "Guest"). Two stat cards: Spark Points and Day streak (guests see "–" and a note), then the week streak tracker. "Take the Daily Quiz!" goes to `/quiz`, or shows the "played today" popup |
+| Leaderboard | `Leaderboard.tsx` | `/leaderboard` | Navy header "Leaderboard". Top-3 podium, then "All players" with rank, name and points; your own row highlighted |
 | Quiz | `Quiz.tsx` | `/quiz` | 5-question round, results, points. Back button and "Back to home" return to `/` |
 | Admin | `Admin.tsx` | `/admin`, after the start gate | Add a question, question table, "Reset all players". "Back to home" link |
 
@@ -286,6 +298,7 @@ All calls go through `@supabase/supabase-js`, which sends HTTPS requests to `{VI
 | 5a | `recordQuizCompletion` step 1 (users.ts) | `.from("quizusers").select("points, streak").eq("id", id).single()` | `GET /rest/v1/quizusers?select=points,streak&id=eq.{id}` | Quiz finished (registered players only) |
 | 5b | `recordQuizCompletion` step 2 (users.ts) | `.from("quizusers").update({points, streak}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` (body `{points, streak}`) | Straight after 5a |
 | 7 | `resetPoints` (users.ts) | `.from("quizusers").update({points: 0, streak: 0}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` | Home "Reset Points" button (**testing**) |
+| 8 | `fetchLeaderboard` (users.ts) | `.from("quizusers").select("id, name, points").order("points", {ascending:false}).order("id", {ascending:true})` | `GET /rest/v1/quizusers?select=id,name,points&order=points.desc,id.asc` | Every time the Leaderboard page opens |
 | 6 | `deleteAllUsers` (users.ts) | `.from("quizusers").delete().gte("id", 0).select("id")` | `DELETE /rest/v1/quizusers?id=gte.0` | Admin "Reset all players" (testing) |
 
 **Error handling:** every Supabase call returns `{ data, error }`. The `lib` functions `throw error`. The caller catches it and stores the message (for example, `PlayerStatus.error`, the quiz `SaveStatus.error`, or the Admin `saveError` / `resetMessage`).
@@ -373,6 +386,8 @@ With the publishable key, the app needs these permissions:
 | `createUser(msisdn, name)` | Inserts a player (points and streak use their defaults) and returns the new row (API call 4) |
 | `recordQuizCompletion(userId, earned)` | Reads the current points and streak, writes `points + earned` and `streak + 1` in **one** update, and returns the updated row (API calls 5a, 5b) |
 | `resetPoints(userId)` | **Testing only.** Sets `points` and `streak` to 0 (API call 7). It doesn't update `App`'s copy of the player, so the screen shows the old values until the app reloads. |
+| *(type)* `LeaderboardEntry` | `{ id, name, points, rank }`. No MSISDN, since every player sees this list. |
+| `fetchLeaderboard()` | All players, highest points first (ties: lower id first), each given a rank (API call 8). **Competition ranking:** equal points share a rank and the next rank skips, e.g. 50, 50, 40 → 1, 1, 3. |
 | `deleteAllUsers()` | **Testing only.** Deletes every player and returns the count (API call 6) |
 | *(type)* `PlayerStatus` | See [§7](#7-state-model) |
 
@@ -417,7 +432,7 @@ With the publishable key, the app needs these permissions:
 | Item | Description |
 |---|---|
 | `Home()` | Reads `player` from the Outlet context. `user` = `player.user` when `registered`, otherwise `null` (guest). |
-| Header | Eyebrow "WELCOME BACK" / "WELCOME", name or "Guest" (long names are cut off with "…"), Admin link |
+| Header | Eyebrow "WELCOME BACK" / "WELCOME", name or "Guest" (long names are cut off with "…"). Admin is reached from the footer. |
 | Stat cards | `user.points` (Spark Points) and `user.streak` (Day streak), or "–" for guests. Values come from the `quizusers` row loaded at start-up and updated after each quiz. No extra API call. |
 | CTA | "Take the Daily Quiz!" calls `startQuiz()`: if `user.day_completed` is true it opens the "You've played today!" popup; otherwise `navigate("/quiz")`. Guests (`user` is null) always go to the quiz. |
 | Week tracker | `<StreakWeek streak={user ? user.streak : 0} />` under the stat cards (guests see 0) |
@@ -431,6 +446,21 @@ With the publishable key, the app needs these permissions:
 | Current behaviour | **Simple counter**, same as the streak: it fills from Monday by the number of completed quizzes, not by the days actually played. A streak of 7 or more shows all seven filled. |
 | Later | Fill by the real days played this week (needs per-day records, e.g. the parked `quizattempts` design). |
 
+### `src/Leaderboard.tsx`
+
+| Item | Description |
+|---|---|
+| `Leaderboard()` | Calls `fetchLeaderboard()` in an effect each time the page opens (with an `isCurrent` flag against late replies). Status: `loading` / `loaded{entries}` / `error{message}`. Doesn't go through `App`, because the list isn't shared state. |
+| `Podium({ entries, myId })` | The first 1–3 entries, shown left-to-right as 2nd, 1st, 3rd. Each spot: initial avatar (1st is larger with a yellow ring), name, points, and a step showing the rank. Step height/colour by podium position: 1st yellow (tallest), 2nd light blue, 3rd bronze. With a tie, the step shows the shared rank (e.g. two "2"s) but keeps its position's height. |
+| Ranked list | Every player (top 3 included): rank, name, ⚡ points. The signed-in player's row is highlighted and marked "(You)"; guests have no highlight. |
+| Empty state | "No players yet. Be the first to take the quiz!" |
+
+### `src/BottomNav.tsx`
+
+| Item | Description |
+|---|---|
+| `BottomNav()` | Three `NavLink` tabs: Home (`/`, with `end` so it isn't active on every page), Leaderboard, Admin. Sticky at the bottom of `.app-shell`. Rendered by `App` except on `/quiz`. |
+
 ### `src/icons.tsx`
 
 | Export | Description |
@@ -438,6 +468,7 @@ With the publishable key, the app needs these permissions:
 | `SparkIcon({ size })` | Lightning bolt (Spark Points), used by Home and the Quiz points pill |
 | `FlameIcon({ size })` | Flame (streak), used by Home |
 | `FlameOutlineIcon({ size })` | Outlined flame, used by `StreakWeek` |
+| `HomeIcon`, `TrophyIcon`, `ShieldIcon` | Footer tab icons (outline, 24px). The Shield (Admin) is coloured red by CSS. |
 
 ### `src/Admin.tsx`
 
@@ -518,7 +549,7 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 - **Layout:** each screen is a navy `.screen-header` above a white `.sheet` with rounded top corners. Maximum width is 480 px, centred.
 - **Components:**
   - **Buttons:** `.btn` with `--primary`, `--secondary`, `--tertiary`, `--danger`.
-  - **Other:** `.icon-btn`, `.field` inputs, `.stat-card` (Home), `.progress`, `.quiz-option` (with `is-correct` / `is-wrong` / `is-dimmed`), `.quiz-feedback`, `.quiz-result`, `.points-pill`, `.points-award`, `.admin-form`, `.admin-table`, `.admin-testing`, `.username-form`, `.popup-backdrop` / `.popup` (Home's "played today" message), `.streak-week` / `.streak-day--done|next|empty` (week tracker).
+  - **Other:** `.icon-btn`, `.field` inputs, `.stat-card` (Home), `.progress`, `.quiz-option` (with `is-correct` / `is-wrong` / `is-dimmed`), `.quiz-feedback`, `.quiz-result`, `.points-pill`, `.points-award`, `.admin-form`, `.admin-table`, `.admin-testing`, `.username-form`, `.popup-backdrop` / `.popup` (Home's "played today" message), `.streak-week` / `.streak-day--done|next|empty` (week tracker), `.app-shell` + `.bottom-nav` (footer; Admin icon `#d92d20`), `.podium*` and `.leaderboard-row*` (leaderboard).
 - **Additions not in the prototype:** the success and error colours for answer feedback, `.btn--danger`, `.points-pill`, `.points-award`, `.stat-card`, and the spark and flame icons.
 - **Images:** the four start-page images were taken out of the prototype's embedded data into `src/assets/start/*.webp`.
 
@@ -620,4 +651,5 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-02 | `5ef6109` | Simple streak counter: +1 per completed quiz, saved with the points (`recordQuizCompletion`) |
 | 2026-12 | `20b8607`–`f2a6017` | `day_completed` column; debug buttons (Reset Points, Reset Day Completed) moved to Admin |
 | 2026-12-07 | `4e6d9e2` | Home: "You've played today!" popup when `day_completed` is true |
+| 2026-12-07 | — | Leaderboard page (`/leaderboard`) with a top-3 podium; footer tab bar (Home / Leaderboard / Admin, red Admin icon), hidden during the quiz; Home header's Admin link removed |
 | 2026-12-07 | — | Home: Monday–Sunday week streak tracker (`StreakWeek`), filled by the streak count for now |

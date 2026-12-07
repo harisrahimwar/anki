@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router";
+import { useNavigate, useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
 import { FlameIcon, SparkIcon } from "./icons";
 import StreakWeek from "./StreakWeek";
@@ -37,9 +37,6 @@ function Home() {
           </span>
           <h1>{user ? user.name : "Guest"}</h1>
         </div>
-        <Link className="header-link" to="/admin">
-          Admin
-        </Link>
       </header>
 
       <div className="sheet home">

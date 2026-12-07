@@ -126,6 +126,39 @@ export async function clearDayCompleted(userId: number): Promise<QuizUser> { //D
   return data;
 }
 
+// One row on the leaderboard. Only the public bits of a player are read
+// (no MSISDN), because every player can see this list.
+export type LeaderboardEntry = {
+  id: number;
+  name: string;
+  points: number;
+  rank: number; // 1 = top. Players with equal points share a rank (1, 1, 3...)
+};
+
+// Reads every player, highest points first, and gives each one a rank.
+// Ties: players with the same points share a rank, and the next rank skips
+// ahead ("competition ranking"): 50, 50, 40 -> ranks 1, 1, 3.
+// Among equal points, whoever registered first is listed first (lower id).
+export async function fetchLeaderboard(): Promise<LeaderboardEntry[]> {
+  const { data, error } = await getSupabaseClient()
+    .from("quizusers")
+    .select("id, name, points")
+    .order("points", { ascending: false }) // ORDER BY points DESC
+    .order("id", { ascending: true }); //      then by id, so ties stay stable
+
+  if (error) throw error;
+
+  const entries: LeaderboardEntry[] = [];
+  (data ?? []).forEach((row, index) => {
+    const above = entries[index - 1]; // the player listed just above (if any)
+    // Same points as the player above -> share their rank.
+    // Otherwise the rank is the position in the list (index + 1).
+    const rank = above && above.points === row.points ? above.rank : index + 1;
+    entries.push({ id: row.id, name: row.name, points: row.points, rank });
+  });
+  return entries;
+}
+
 // TESTING ONLY: deletes every row in "quizusers" (all players, points and streaks).
 // Supabase refuses a delete with no filter, so we match every row with "id >= 0".
 // Returns how many players were deleted.
