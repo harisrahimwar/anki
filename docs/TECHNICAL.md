@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-07** — covers everything up to commit `f2a6017` ("Modify debug buttons") plus the Home "played today" popup.
+> Last updated: **2026-12-07** — covers everything up to commit `4e6d9e2` ("Retake quiz pop out") plus the week streak tracker.
 
 ## Contents
 
@@ -98,6 +98,7 @@ src/
   Start.tsx             Start (landing) page
   Username.tsx          First-visit "pick a name" screen
   Home.tsx              Home page: name, Spark Points, streak, "Take the Daily Quiz!"
+  StreakWeek.tsx        Monday–Sunday streak tracker shown on Home
   Quiz.tsx              The quiz: rounds, answering, results, points
   icons.tsx             Shared icons: SparkIcon, FlameIcon
   Admin.tsx             Admin page: add questions, question table, testing tools
@@ -419,7 +420,16 @@ With the publishable key, the app needs these permissions:
 | Header | Eyebrow "WELCOME BACK" / "WELCOME", name or "Guest" (long names are cut off with "…"), Admin link |
 | Stat cards | `user.points` (Spark Points) and `user.streak` (Day streak), or "–" for guests. Values come from the `quizusers` row loaded at start-up and updated after each quiz. No extra API call. |
 | CTA | "Take the Daily Quiz!" calls `startQuiz()`: if `user.day_completed` is true it opens the "You've played today!" popup; otherwise `navigate("/quiz")`. Guests (`user` is null) always go to the quiz. |
+| Week tracker | `<StreakWeek streak={user ? user.streak : 0} />` under the stat cards (guests see 0) |
 | `showDoneMessage` (state) | `true` while the popup is open. The popup (`.popup-backdrop` > `.popup`, `role="alertdialog"`) closes on "Got it" or a click on the dark backdrop; clicks inside the card are stopped from reaching the backdrop. |
+
+### `src/StreakWeek.tsx`
+
+| Item | Description |
+|---|---|
+| `StreakWeek({ streak })` | Seven circles labelled M T W T F S S. `filled = min(streak, 7)`. Each circle is `done` (index < filled: yellow, navy flame), `next` (index == filled: white with a yellow ring, olive flame) or `empty` (grey, no icon). |
+| Current behaviour | **Simple counter**, same as the streak: it fills from Monday by the number of completed quizzes, not by the days actually played. A streak of 7 or more shows all seven filled. |
+| Later | Fill by the real days played this week (needs per-day records, e.g. the parked `quizattempts` design). |
 
 ### `src/icons.tsx`
 
@@ -427,6 +437,7 @@ With the publishable key, the app needs these permissions:
 |---|---|
 | `SparkIcon({ size })` | Lightning bolt (Spark Points), used by Home and the Quiz points pill |
 | `FlameIcon({ size })` | Flame (streak), used by Home |
+| `FlameOutlineIcon({ size })` | Outlined flame, used by `StreakWeek` |
 
 ### `src/Admin.tsx`
 
@@ -507,7 +518,7 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 - **Layout:** each screen is a navy `.screen-header` above a white `.sheet` with rounded top corners. Maximum width is 480 px, centred.
 - **Components:**
   - **Buttons:** `.btn` with `--primary`, `--secondary`, `--tertiary`, `--danger`.
-  - **Other:** `.icon-btn`, `.field` inputs, `.stat-card` (Home), `.progress`, `.quiz-option` (with `is-correct` / `is-wrong` / `is-dimmed`), `.quiz-feedback`, `.quiz-result`, `.points-pill`, `.points-award`, `.admin-form`, `.admin-table`, `.admin-testing`, `.username-form`, `.popup-backdrop` / `.popup` (Home's "played today" message).
+  - **Other:** `.icon-btn`, `.field` inputs, `.stat-card` (Home), `.progress`, `.quiz-option` (with `is-correct` / `is-wrong` / `is-dimmed`), `.quiz-feedback`, `.quiz-result`, `.points-pill`, `.points-award`, `.admin-form`, `.admin-table`, `.admin-testing`, `.username-form`, `.popup-backdrop` / `.popup` (Home's "played today" message), `.streak-week` / `.streak-day--done|next|empty` (week tracker).
 - **Additions not in the prototype:** the success and error colours for answer feedback, `.btn--danger`, `.points-pill`, `.points-award`, `.stat-card`, and the spark and flame icons.
 - **Images:** the four start-page images were taken out of the prototype's embedded data into `src/assets/start/*.webp`.
 
@@ -608,4 +619,5 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-02 | `b42d56d` | Testing: "Reset Points" button on Home (`resetPoints`) |
 | 2026-12-02 | `5ef6109` | Simple streak counter: +1 per completed quiz, saved with the points (`recordQuizCompletion`) |
 | 2026-12 | `20b8607`–`f2a6017` | `day_completed` column; debug buttons (Reset Points, Reset Day Completed) moved to Admin |
-| 2026-12-07 | — | Home: "You've played today!" popup when `day_completed` is true |
+| 2026-12-07 | `4e6d9e2` | Home: "You've played today!" popup when `day_completed` is true |
+| 2026-12-07 | — | Home: Monday–Sunday week streak tracker (`StreakWeek`), filled by the streak count for now |

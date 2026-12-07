@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
 import { FlameIcon, SparkIcon } from "./icons";
+import StreakWeek from "./StreakWeek";
 
 // Home page: shown after the start page (and the name prompt for new players).
 // Shows the player's name, Spark Points and streak from "quizusers",
@@ -62,6 +63,9 @@ function Home() {
             <span className="stat-card__label">Day streak</span>
           </div>
         </div>
+
+        {/* Monday–Sunday streak tracker; guests have no streak, so it shows 0 */}
+        <StreakWeek streak={user ? user.streak : 0} />
 
         {!user && (
           <p className="home__note">

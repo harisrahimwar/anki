@@ -17,3 +17,23 @@ export function FlameIcon({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+
+// Outlined flame, used by the week streak tracker (StreakWeek)
+export function FlameOutlineIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      className="icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 2.5c1 3.5-1.5 5.5-3 7.5C7.6 11.9 7 13.4 7 15a5 5 0 0 0 10 0c0-2.6-1.4-4.4-2.6-5.6.1 1.6-.5 2.8-1.6 3.4.8-3.8.8-7.3-.8-10.3z" />
+      <path d="M12 20a2 2 0 0 1-2-2c0-1.2.9-2 2-3.2 1.1 1.2 2 2 2 3.2a2 2 0 0 1-2 2z" />
+    </svg>
+  );
+}

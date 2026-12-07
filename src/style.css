@@ -849,3 +849,58 @@ button {
   color: var(--text-secondary);
   font: 400 14px/20px var(--font-family-body);
 }
+
+/* =====================================================================
+   Week streak tracker (StreakWeek) — seven day circles, Monday to Sunday
+   ===================================================================== */
+.streak-week {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-1);
+  padding: var(--spacing-4) var(--spacing-3);
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-xl);
+  background: var(--white);
+}
+
+.streak-day {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.streak-day__circle {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  background: var(--gray-100);
+}
+
+.streak-day__label {
+  color: var(--text-secondary);
+  font: 700 14px/20px var(--font-family-body);
+}
+
+/* Completed day: yellow circle, navy flame */
+.streak-day--done .streak-day__circle {
+  background: var(--digi-yellow-500);
+  color: var(--navy-blue-500);
+}
+
+/* Next day to earn: white circle with a yellow ring, olive flame */
+.streak-day--next .streak-day__circle {
+  border: 2px solid var(--digi-yellow-500);
+  background: var(--white);
+  color: var(--digi-yellow-800);
+}
+
+.streak-day--done .streak-day__label,
+.streak-day--next .streak-day__label {
+  color: var(--text-primary);
+  font-weight: 800;
+}
