@@ -42,6 +42,7 @@ type Database = {
           points: number;
           streak: number;
           created_at: string;
+          day_completed: boolean; // true if the player has completed today's quiz
         };
         Insert: {
           id?: number;
@@ -50,6 +51,7 @@ type Database = {
           points?: number; // defaults to 0 in Supabase
           streak?: number; // defaults to 0 in Supabase
           created_at?: string;
+          day_completed?: boolean; // defaults to false in Supabase
         };
         Update: {
           id?: number;
@@ -58,6 +60,7 @@ type Database = {
           points?: number;
           streak?: number;
           created_at?: string;
+          day_completed?: boolean;
         };
         Relationships: [];
       };

@@ -8,6 +8,7 @@ export type QuizUser = {
   points: number;
   streak: number;
   created_at: string;
+  day_completed: boolean; 
 };
 
 // Columns we read back from Supabase (kept in one place so every query matches)
@@ -81,6 +82,7 @@ export async function recordQuizCompletion(
     .update({
       points: latest.points + earned,
       streak: latest.streak + 1,
+      day_completed: true, 
     })
     .eq("id", userId) // only this player's row
     .select(USER_COLUMNS)
@@ -92,12 +94,28 @@ export async function recordQuizCompletion(
   return data;
 }
 
-export async function resetPoints(userId: number): Promise<QuizUser> {
+export async function resetPoints(userId: number): Promise<QuizUser> { //Debug func to reset player points and streak
   const client = getSupabaseClient();
 
   const { data, error } = await client
     .from("quizusers")
     .update({ points: 0, streak: 0 })
+    .eq("id", userId)
+    .select(USER_COLUMNS)
+    .single()
+    .returns<QuizUser>();
+
+  if (error) throw error;
+  if (!data) throw new Error("Supabase returned no updated player.");
+  return data;
+}
+
+export async function resetDayCompleted(userId: number): Promise<QuizUser> { //Debug func to reset player day_completed status to false
+  const client = getSupabaseClient();
+
+  const { data, error } = await client
+    .from("quizusers")
+    .update({ day_completed: false })
     .eq("id", userId)
     .select(USER_COLUMNS)
     .single()

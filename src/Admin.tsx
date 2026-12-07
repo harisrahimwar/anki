@@ -2,11 +2,15 @@ import { useState, type SubmitEvent } from "react";
 import { Link, useOutletContext } from "react-router";
 import { ChevronIcon, type AppOutletContext } from "./App";
 import { DIFFICULTIES } from "./lib/questions";
+import { resetPoints, resetDayCompleted } from "./lib/users"; //Reset points for testing only. Remove this import in production.
 
 const LETTERS = ["A", "B", "C", "D"];
 const EMPTY_OPTIONS = ["", "", "", ""];
 
 function Admin() {
+  const { player } = useOutletContext<AppOutletContext>();
+  const user = player.state === "registered" ? player.user : null;
+
   const { questions, isLoading, loadError, onAdd, onResetUsers } =
     useOutletContext<AppOutletContext>();
   const [question, setQuestion] = useState("");
@@ -207,6 +211,13 @@ function Admin() {
           >
             {isResetting ? "Resetting..." : "Reset all players"}
           </button>
+          <button className="btn btn--primary" type="button" onClick={() => resetPoints(user?.id ?? 0)}>
+            Reset Points {/* For testing only. Remove this button in production. */}
+         </button>
+          <button className="btn btn--primary" type="button" onClick={() => resetDayCompleted(user?.id ?? 0)}>
+            Reset Day Completed {/* For testing only. Remove this button in production. */}
+          </button>
+          <p>Completed: {user?.day_completed ? "Yes" : "No"}</p>
           {resetMessage && <p role="status">{resetMessage}</p>}
         </section>
 
