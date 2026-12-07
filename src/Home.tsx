@@ -57,7 +57,7 @@ function Home() {
         {/* Call to action: takes the player to the quiz route */}
         <div className="home__cta">
           <p className="home__cta-text">5 questions. Earn Spark Points for every one you get right.</p>
-          <button className="btn btn--primary" type="button" onClick={() => navigate("/quiz")}>
+          <button className="btn btn--primary" type="button" onClick={() => !user?.day_completed ? navigate("/quiz") : <p>CANNOT TAKE QUIZ!</p>}>
             Take the Daily Quiz!
           </button>
         </div>
