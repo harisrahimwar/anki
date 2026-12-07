@@ -12,7 +12,7 @@ export type QuizUser = {
 };
 
 // Columns we read back from Supabase (kept in one place so every query matches)
-const USER_COLUMNS = "id, msisdn, name, points, streak, created_at";
+const USER_COLUMNS = "id, msisdn, name, points, streak, created_at, day_completed";
 
 // The "msisdn" column is numeric, so the number must be sent as a number.
 // This strips spaces, "+" signs and dashes first, e.g. "+60 12-345 6789" -> 60123456789.
