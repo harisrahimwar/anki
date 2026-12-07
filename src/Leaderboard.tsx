@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
 import { Avatar, EmptyCard, PageHeader, Skeleton, TabBar } from "./components";
-import { Icon } from "./icons";
+import PixelCharacter, { type CharacterName } from "./PixelCharacter";
 import { fetchLeaderboard, type LeaderboardEntry } from "./lib/users";
 
 // What the page is doing: loading the list, showing it, or showing an error
@@ -108,7 +108,15 @@ function LeaderRow({ entry, isYou }: { entry: LeaderboardEntry; isYou: boolean }
   );
 }
 
-// DQ/Podium: 2nd on the left, 1st (crowned, tallest) in the middle, 3rd on
+// Which pixel character stands on each podium place. It goes by place,
+// not by player: whoever is 1st is Santa.
+const PODIUM_CHARACTERS: Record<1 | 2 | 3, CharacterName> = {
+  1: "santa",
+  2: "frost",
+  3: "elf",
+};
+
+// DQ/Podium: 2nd on the left, 1st (tallest) in the middle, 3rd on
 // the right. `entries` is the top of the list, so it has 1–3 players; an
 // empty place keeps its space so the podium doesn't shift.
 // As in the kit, each block shows its place (1, 2, 3); with tied points the
@@ -123,13 +131,10 @@ function Podium({ entries }: { entries: LeaderboardEntry[] }) {
         }
         return (
           <div key={place} className={`podium-place podium-place--${place}`}>
-            {place === 1 && (
-              <span className="podium-place__crown">
-                <Icon name="crown" size={24} />
-              </span>
-            )}
-            <span className="podium-place__ring">
-              <Avatar name={entry.name} size={place === 1 ? 68 : 40} />
+            {/* Pixel art character for this place (Santa wears his own crown,
+                so the kit's crown icon isn't shown) */}
+            <span className="podium-place__sprite">
+              <PixelCharacter character={PODIUM_CHARACTERS[place]} />
             </span>
             <span className="podium-place__name t-sm-b">{entry.name}</span>
             <span className="t-xs-b c-secondary">{entry.points} pts</span>

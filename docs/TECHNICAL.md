@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-07** — covers everything up to commit `bfa3e16` ("Leaderboard") plus the overhaul to the designer's new design system (`cd-daily-quiz-web`).
+> Last updated: **2026-12-07** — covers everything up to commit `665c9ae` ("Updated Start page and Background image") plus the pixel art podium characters (branch `user_avatars`).
 
 ## Contents
 
@@ -100,6 +100,7 @@ src/
   Home.tsx              Home page: name, Spark Points, streak, "Take the Daily Quiz!"
   StreakWeek.tsx        Monday–Sunday streak tracker shown on Home
   Leaderboard.tsx       Leaderboard page: top-3 podium + ranked list of all players
+  PixelCharacter.tsx    Animated pixel art podium characters (Santa, Jack Frost, elf)
   CategoryBackground.tsx Big faded category icon behind each quiz question (kit art)
   components.tsx        React versions of the kit's components (PageHeader, Button3D, TabBar, Dialog…)
   Quiz.tsx              The quiz: rounds, answering, results, points
@@ -462,7 +463,8 @@ Layout follows the kit's Home screen (Q-01).
 | Item | Description |
 |---|---|
 | `Leaderboard()` | Calls `fetchLeaderboard()` in an effect each time the page opens (with an `isCurrent` flag against late replies). Status: `loading` / `loaded{entries}` / `error{message}`. Doesn't go through `App`, because the list isn't shared state. |
-| `Podium({ entries })` | Kit's DQ/Podium: the first 1–3 entries, left-to-right 2nd, 1st (crown, larger avatar), 3rd. Each place: initial avatar, name, points, and a block showing the **place** (1, 2, 3) as in the kit, so with tied points it can differ from the rank in the list. Missing places keep their space. |
+| `Podium({ entries })` | Kit's DQ/Podium: the first 1–3 entries, left-to-right 2nd, 1st (tallest), 3rd. Each place: an animated **pixel art character** (see `PixelCharacter.tsx`) in place of the kit's avatar ring and crown, then name, points, and a block showing the **place** (1, 2, 3) as in the kit, so with tied points it can differ from the rank in the list. Missing places keep their space. |
+| `PODIUM_CHARACTERS` | Which character stands on which place: 1 Santa, 2 Jack Frost, 3 elf. It goes by **place, not player**. |
 | `LeaderRow({ entry, isYou })` | Kit's DQ/LeaderRow: rank, initial avatar, name, "N pts". Your row is highlighted with "You" under the name. |
 | Ranked list | Every player (top 3 included). If you're on the board, your row is also **pinned** above the tab bar (the kit's pinned "you" row); guests have none. |
 | Loading / error | Kit's skeletons / EmptyState card |
@@ -476,6 +478,20 @@ Layout follows the kit's Home screen (Q-01).
 | `PATHS` | Art for the 11 kit categories, path data copied verbatim from `ds category-art.js`: Science, Countries, Animals, History, Sports, General Knowledge, Arts & Music, Geography, Food & Drink, Technology, Literature. These match the `quizquestions` categories exactly (checked 2026-12-07). |
 | Unknown category | Draws nothing, so a new category added on Admin shows no art (no error). The name must match exactly, including case and "&". |
 | Clip id | `useId()` gives each instance its own `clipPath` id |
+
+### `src/PixelCharacter.tsx`
+
+Pixel art characters for the podium, with a game-style idle loop. App addition, not part of the designer's kit.
+
+| Item | Description |
+|---|---|
+| `PixelCharacter({ character })` | Draws `"santa"`, `"frost"` or `"elf"` as an SVG (`viewBox` 18 × 22, `crispEdges`), sized by CSS. `role="img"` with the character's name as its label. |
+| `SPRITES` | Each character as text: 20 rows of 16 letters, where `.` is empty and every other letter is a colour from its `palette`. To change a design, edit the letters or colours. Also: `headEnd` (last head row, for breathing), `skin` (blink colour), `phase` (loop offset so the three don't move in sync), `extra` (the character's own detail). |
+| Characters | **Santa (1st):** gold crown with blue gems, white fur and beard, red suit; a crown gem glints. **Jack Frost (2nd):** spiky icy hair, pale blue skin, smirk, frost collar, ice boots; a snow sparkle hops around him. **Elf (3rd):** floppy green hat with a gold bell, pointy ears, striped stockings, curled shoes; the hat tip sways. |
+| `buildFrame(sprite, frame)` | One frame of the 16-frame loop: **breathing** (frames 2–3 of every 4: head and shoulders drop 1 px), **blinking** (frame 13: eyes become skin), then the character's `extra` |
+| `toRuns(rows, palette)` | Adds the dark 1-pixel outline (`#1a1433`) around the sprite and merges same-coloured neighbours in a row into single `<rect>`s (about 130 per frame) |
+| `FRAMES` | All 16 frames of all 3 characters, built once when the app loads |
+| Animation (CSS, `app.css`) | All 16 frames are `<g class="pxc__frame">` in one SVG. Each runs the same 3.52 s (16 × 220 ms) animation that is visible for the first 1/16; a negative delay of 220 ms × `--frame` staggers them so exactly one shows at a time. No React timers. With the device's **reduce motion** setting on, only the first frame shows. |
 
 ### `src/components.tsx`
 
@@ -689,5 +705,6 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-07 | `bfa3e16` | Leaderboard page (`/leaderboard`) with a top-3 podium; footer tab bar (Home / Leaderboard / Admin, red Admin icon), hidden during the quiz; Home header's Admin link removed |
 | 2026-12-07 | — | **UI overhaul to the designer's new design system** (`cd-daily-quiz-web`): kit CSS in `src/styles/ds/`, `components.tsx`, `Icon`; every screen restyled (Home hero card and stat pills, quiz top bar / answer tiles / feedback panel, results card, podium and leader rows with your row pinned, tab bar per screen, CD/Dialog). `style.css` and `BottomNav.tsx` removed. Page title "CelcomDigi Daily Quiz". |
 | 2026-12-07 | — | Quiz: category background art behind each question (kit DQ/CategoryBackground, `CategoryBackground.tsx`) |
-| 2026-12-07 | — | Start page text rewritten for the Daily Quiz (was "Pocket Passport" travel trivia) |
+| 2026-12-07 | `665c9ae` | Start page text rewritten for the Daily Quiz (was "Pocket Passport" travel trivia) |
+| 2026-12-07 | — | Branch `user_avatars`: animated pixel art podium characters (1st Santa with a crown, 2nd Jack Frost, 3rd elf) replace the podium avatars and crown |
 | 2026-12-07 | — | Home: Monday–Sunday week streak tracker (`StreakWeek`), filled by the streak count for now |

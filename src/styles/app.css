@@ -91,3 +91,28 @@ ol.leader-list { margin: 0; padding: 0; list-style: none; }
 /* Page header without its nav row: give the title the space the row had */
 .ngca-header--no-nav .ngca-header__title { padding-top: 24px; padding-bottom: 24px; }
 .results-card__footer .sbtn { align-self: center; }
+
+/* ---------- Pixel podium characters (PixelCharacter.tsx) ----------
+   Each SVG holds 16 frames. Every frame runs the same 3.52 s animation
+   (16 × 220 ms) that is visible for the first 1/16 of it; a negative delay
+   of 220 ms × its --frame number lines them up so exactly one shows at a time. */
+.pxc { display: block; image-rendering: pixelated; }
+.pxc__frame {
+  visibility: hidden;
+  animation: pxc-frame 3.52s infinite;
+  animation-delay: calc((var(--frame) - 16) * 220ms);
+}
+@keyframes pxc-frame {
+  0% { visibility: visible; }
+  6.25%, 100% { visibility: hidden; }
+}
+/* Reduce motion (device setting): stand still on the first frame */
+@media (prefers-reduced-motion: reduce) {
+  .pxc__frame { animation: none; }
+  .pxc__frame:first-child { visibility: visible; }
+}
+
+/* Podium: characters stand on the blocks in place of the avatar rings */
+.podium { height: auto; min-height: 258px; }
+.podium-place__sprite .pxc { width: 72px; height: 88px; }
+.podium-place--1 .podium-place__sprite .pxc { width: 90px; height: 110px; }
