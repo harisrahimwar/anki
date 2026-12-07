@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
+import CategoryBackground from "./CategoryBackground";
 import {
   Button3D,
   EmptyCard,
@@ -251,6 +252,8 @@ function Quiz() {
       </div>
 
       <div className="quiz-stage">
+        {/* Big faded icon for this question's category, behind the question */}
+        <CategoryBackground category={current.category} />
         <div className={`quiz-body${isAnswered ? " has-feedback" : ""}`}>
           <div className="quiz-meta">
             <span className="quiz-meta__label t-xs-b" aria-live="polite">
