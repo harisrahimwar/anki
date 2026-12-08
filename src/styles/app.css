@@ -94,3 +94,7 @@ ol.leader-list { margin: 0; padding: 0; list-style: none; }
 
 /* Toast at the top of the screen (while a bottom sheet is open) */
 .toast-host--top { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }
+
+/* Testing-only MSISDN login on the Start page */
+.test-login { width: 100%; padding: 16px; border-radius: var(--rounded-2xl); border: 1.5px dashed var(--gray-300); background: var(--gray-50); gap: 12px; text-align: left; }
+.test-login .sbtn { align-self: flex-start; }

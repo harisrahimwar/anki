@@ -3,7 +3,8 @@ import globe from "./assets/start/globe.webp";
 import passport from "./assets/start/passport.webp";
 import ticket from "./assets/start/ticket.webp";
 
-import { Button3D } from "./components";
+import { useState, type SubmitEvent } from "react";
+import { Button3D, SmallButton } from "./components";
 import { Icon } from "./icons";
 import type { MsisdnStatus } from "./lib/cdsdk";
 import type { PlayerStatus } from "./lib/users";
@@ -12,11 +13,13 @@ type StartProps = {
   msisdn: MsisdnStatus;
   player: PlayerStatus;
   onStart: () => void;
+  // TESTING ONLY: log in as the player with this MSISDN (see App.testLogin)
+  onTestLogin: (msisdn: string) => Promise<void>;
 };
 
 // Start (landing) page: the first screen everyone sees.
 // Layout from the earlier prototype, styled with the cd-daily-quiz-web kit.
-function Start({ msisdn, player, onStart }: StartProps) {
+function Start({ msisdn, player, onStart, onTestLogin }: StartProps) {
   return (
     <div className="screen screen--white">
       <div className="screen__scroll">
@@ -61,9 +64,60 @@ function Start({ msisdn, player, onStart }: StartProps) {
           <p className="debug-line t-xs-r" role="status">
             Player: {describePlayer(player)}
           </p>
+
+          <TestLogin onTestLogin={onTestLogin} />
         </section>
       </div>
     </div>
+  );
+}
+
+// TESTING ONLY: log in by typing an MSISDN instead of getting it from the
+// CDSDK. Remove before launch (anyone could log in as anyone).
+function TestLogin({ onTestLogin }: { onTestLogin: (msisdn: string) => Promise<void> }) {
+  const [number, setNumber] = useState("");
+  const [error, setError] = useState("");
+  const [isBusy, setIsBusy] = useState(false);
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault(); // stop the browser reloading the page
+    setIsBusy(true);
+    setError("");
+    try {
+      await onTestLogin(number);
+      // App moves on to Home (or the name screen), so nothing else to do
+    } catch (loginError) {
+      setError(loginError instanceof Error ? loginError.message : "Couldn't log in.");
+      setIsBusy(false);
+    }
+  }
+
+  return (
+    <form className="form test-login" onSubmit={handleSubmit}>
+      <p className="t-sm-b">Testing: log in with an MSISDN</p>
+      <label className="field t-xs-b">
+        Phone number (MSISDN)
+        <input
+          type="tel"
+          inputMode="numeric"
+          placeholder="60123456789"
+          value={number}
+          onChange={(event) => {
+            setNumber(event.target.value);
+            setError("");
+          }}
+          required
+        />
+      </label>
+      {error && (
+        <p className="form-error t-sm-b" role="alert">
+          {error}
+        </p>
+      )}
+      <SmallButton variant="primary" type="submit" disabled={isBusy}>
+        {isBusy ? "Logging in..." : "Log in"}
+      </SmallButton>
+    </form>
   );
 }
 

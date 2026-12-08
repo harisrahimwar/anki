@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-08** — covers everything up to commit `665c9ae` ("Updated Start page and Background image") plus the simulated rewards shop.
+> Last updated: **2026-12-08** — covers everything up to commit `665c9ae` ("Updated Start page and Background image") plus the simulated rewards shop, and the testing-only MSISDN login.
 
 ## Contents
 
@@ -220,7 +220,7 @@ The MSISDN capture and the player lookup run **in the background while the start
 
 | Screen | File | Shown when | What it does |
 |---|---|---|---|
-| Start | `Start.tsx` | Always first (`hasStarted === false`) | "CelcomDigi Daily Quiz" top bar, hero art, "Test your knowledge every day" + "Let's play". Has two **temporary** debug lines: `MSISDN: …` and `Player: …` |
+| Start | `Start.tsx` | Always first (`hasStarted === false`) | "CelcomDigi Daily Quiz" top bar, hero art, "Test your knowledge every day" + "Let's play". Has two **temporary** debug lines: `MSISDN: …` and `Player: …`, and a **testing-only** "Log in with an MSISDN" form |
 | Loading profile | inline in `App.tsx` | Start pressed while the player is `waiting` or `checking` | Placeholder text |
 | Username | `Username.tsx` | Player is `new` | Name input (2–20 characters) → creates the `quizusers` row |
 | Profile error | inline in `App.tsx` | Player is `error` | Error message + Try again |
@@ -427,6 +427,7 @@ With the publishable key, the app needs these permissions:
 | effect: capture → lookup | `captureMsisdn()`, then `lookUpPlayer()` if a number was captured; otherwise the player becomes `guest`. Uses an `isMounted` flag so a late reply can't update an unmounted component. |
 | effect: `loadQuestions()` | API call 1 |
 | `lookUpPlayer(number, isCurrent?)` | Sets `checking`, then `registered`, `new` or `error` |
+| `testLogin(number)` | **Testing only** (Start page `onTestLogin`). Keeps the digits; throws if there aren't 8–15. Sets `msisdn` to `captured` with that number (as if the CDSDK gave it), clears the rewards simulation, runs `lookUpPlayer`, then starts the app: Home for an existing player, the name screen for an unknown number (which then creates a player with it). Sets the `usedTestLogin` ref so a late CDSDK result can't overwrite it with `guest`. |
 | `registerPlayer(name)` | Used by the Username screen. `createUser()`, then `registered`. Throws if there's no MSISDN. |
 | `addQuestion(question)` | Used by Admin. API call 2, then adds the row to `questions`. |
 | `completeQuiz(earned)` | Used by Quiz (`onCompleteQuiz`). Returns `null` for non-registered players; otherwise `recordQuizCompletion()`, updates `player` (so Home and the quiz top bar refresh), and returns the updated row with this session's voucher spending taken off its points. |
@@ -564,6 +565,7 @@ Follows the kit's Rewards screen (Q-60) and reward sheet (Q-61). **Simulation:**
 |---|---|
 | `Start({ msisdn, player, onStart })` | The landing page from the earlier "Pocket Passport" prototype, restyled with the new kit (navy hero band, kit text styles, `Button3D`). Daily Quiz copy: "Test your knowledge every day", "Let's play", "5 questions · about 2 minutes". The hero images are still the old travel ones. |
 | `describePlayer(player)` | Text for the temporary `Player:` debug line |
+| `TestLogin({ onTestLogin })` | **Testing only.** Dashed card under the debug lines: "Phone number (MSISDN)" field and "Log in". Shows the error from `testLogin` (e.g. too few digits). Remove before launch. |
 
 ---
 
@@ -634,6 +636,7 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 |---|---|
 | Admin → Testing tools | **Reset Points**: sets the current player's points and streak to 0 (reload to see it, because App's `player` copy isn't updated) |
 | Admin → Testing tools | **Reset Day Completed**: sets `day_completed` to false (reload to see it, same reason), plus a "Completed: Yes/No" line |
+| Start page | **Log in with an MSISDN**: type any number to log in as that player (or create one with it). Works in a normal browser, no CDSDK needed |
 | Start page | `MSISDN: …` line (CDSDK result) and `Player: …` line (lookup result, e.g. `Haris (id 1, 13 pts, streak 0)`) |
 | Admin → Testing tools | **Reset all players**: asks for confirmation, then deletes every `quizusers` row |
 | Console | `[cdsdk] getUserInfo:` with the SDK's full response |
@@ -679,6 +682,7 @@ npx tsc -b
 | 8 | Questions are checked in the browser | The correct answers are sent to the browser, so a player could see them | Do the scoring on the server (Edge Function) |
 | 9 | All 100+ questions load on start | Fine now; slower as the bank grows | Pick each round's questions on the server |
 | 11 | The rewards shop is a simulation | Vouchers and spent points live in memory: reloading clears the vouchers and shows the full Supabase points again. Finishing a quiz saves `saved points + earned` (spending isn't saved), and the leaderboard shows saved points | Store purchases in a Supabase table and deduct points there, ideally on the server |
+| 12 | The Start page has a test login | Anyone can log in as any player by typing their number | Remove `TestLogin` (and `App.testLogin`) before launch |
 
 ---
 
@@ -729,3 +733,4 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-07 | `665c9ae` | Start page text rewritten for the Daily Quiz (was "Pocket Passport" travel trivia) |
 | 2026-12-07 | — | Home: Monday–Sunday week streak tracker (`StreakWeek`), filled by the streak count for now |
 | 2026-12-08 | — | Rewards tab (simulation): voucher shop with Spark Points prices, one of each voucher, "My vouchers" with "Claim now" ("Nope you cant haha"); kit Badge, TabsPrimary, Sheet and Toast components |
+| 2026-12-08 | — | Testing: "Log in with an MSISDN" form on the Start page (`App.testLogin`) |

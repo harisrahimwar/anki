@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Outlet } from "react-router";
 import { EmptyCard, PageHeader, Skeleton } from "./components";
 import Start from "./Start";
@@ -73,6 +73,27 @@ function App() {
     }
   }
 
+  // TESTING ONLY: true once a number was typed into the test login, so the
+  // CDSDK result arriving late can't replace it with "guest"
+  const usedTestLogin = useRef(false);
+
+  // TESTING ONLY (Start page): logs in as whoever owns this MSISDN, as if the
+  // CDSDK had given us that number. Not found -> the name screen creates a
+  // new player with it. Throws if the number has no digits.
+  async function testLogin(number: string) {
+    const digits = number.replace(/\D/g, "");
+    // if (digits.length < 8 || digits.length > 15) {
+    //   throw new Error("Enter a phone number with 8 to 15 digits, e.g. 60123456789.");
+    // }
+    usedTestLogin.current = true;
+    setMsisdn({ state: "captured", msisdn: digits });
+    // A different account: start the rewards simulation over
+    setVouchers([]);
+    setSpentPoints(0);
+    await lookUpPlayer(digits);
+    setHasStarted(true); // go straight in (Home, or the name screen if new)
+  }
+
   // When the app opens: 1) get the MSISDN from the CDSDK,
   // 2) if we got one, check Supabase for an existing player with that number.
   useEffect(() => {
@@ -80,7 +101,8 @@ function App() {
     const isCurrent = () => isMounted;
 
     void captureMsisdn().then((status) => {
-      if (!isMounted) return;
+      // Stop if App has gone, or if a test login already picked the number
+      if (!isMounted || usedTestLogin.current) return;
       setMsisdn(status);
 
       if (status.state === "captured") {
@@ -259,7 +281,12 @@ function App() {
     // 1) Everyone sees the start page first
     if (!hasStarted) {
       return (
-        <Start msisdn={msisdn} player={player} onStart={() => setHasStarted(true)} />
+        <Start
+          msisdn={msisdn}
+          player={player}
+          onStart={() => setHasStarted(true)}
+          onTestLogin={testLogin}
+        />
       );
     }
 
