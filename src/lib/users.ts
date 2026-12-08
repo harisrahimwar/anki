@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "./supabase";
+import { todayInMalaysia, yesterdayInMalaysia } from "./time";
 
 // One player, as stored in the Supabase "quizusers" table
 export type QuizUser = {
@@ -8,11 +9,34 @@ export type QuizUser = {
   points: number;
   streak: number;
   created_at: string;
-  day_completed: boolean; 
+  last_date_played: string | null; // Malaysia date of the last completed quiz, "YYYY-MM-DD"; null = never
 };
 
 // Columns we read back from Supabase (kept in one place so every query matches)
-export const USER_COLUMNS = "id, msisdn, name, points, streak, created_at, day_completed";
+export const USER_COLUMNS = "id, msisdn, name, points, streak, created_at, last_date_played";
+
+// ---------- Daily rules (Malaysia time) ----------
+
+// Has this player already completed today's quiz (today in Malaysia)?
+export function hasPlayedToday(user: QuizUser): boolean {
+  return user.last_date_played === todayInMalaysia();
+}
+
+// The streak as it stands right now. The saved `streak` is only still alive if
+// they played today or yesterday; after a missed day it counts as 0 (it's
+// restarted at 1 when they next complete a quiz).
+export function currentStreak(user: QuizUser): number {
+  const last = user.last_date_played;
+  return last === todayInMalaysia() || last === yesterdayInMalaysia() ? user.streak : 0;
+}
+
+// Thrown by recordQuizCompletion when today's quiz was already completed
+export class AlreadyPlayedError extends Error {
+  constructor() {
+    super("You've already completed today's quiz. Come back tomorrow!");
+    this.name = "AlreadyPlayedError";
+  }
+}
 
 // The "msisdn" column is numeric, so the number must be sent as a number.
 // This strips spaces, "+" signs and dashes first, e.g. "+60 12-345 6789" -> 60123456789.
@@ -54,43 +78,49 @@ export async function createUser(msisdn: string, name: string): Promise<QuizUser
   return data;
 }
 
-// Records a finished quiz for a player and returns their updated row:
-//   points -> points + earned   (Spark Points for this round)
-//   streak -> streak + 1        (simple counter: +1 for every completed quiz)
-// Both change in ONE update, so points and streak can't get out of step.
-// It reads the current values from Supabase first (not the copy the app already
-// has), so progress saved in another session or tab isn't overwritten.
-// Note: two saves at the exact same moment could still clash; a Supabase function
-// that does "points = points + earned, streak = streak + 1" in one step would fix that.
+// Records a finished quiz for a player and returns their updated row.
+// The quiz day runs midnight to midnight in Malaysia (lib/time.ts):
+//   points           -> points + earned
+//   streak           -> streak + 1 if they last played yesterday (Malaysia),
+//                       otherwise 1 (first quiz, or they missed a day)
+//   last_date_played -> today (Malaysia)
+// Only one completion per Malaysia day is allowed: if they've already played
+// today it saves nothing and throws AlreadyPlayedError.
 export async function recordQuizCompletion(
   userId: number,
   earned: number,
 ): Promise<QuizUser> {
   const client = getSupabaseClient();
+  const today = todayInMalaysia();
+  const yesterday = yesterdayInMalaysia();
 
-  // 1) Read the latest points and streak
+  // 1) Read the latest values (not the app's copy, which could be out of date)
   const { data: latest, error: readError } = await client
     .from("quizusers")
-    .select("points, streak")
+    .select("points, streak, last_date_played")
     .eq("id", userId)
     .single();
   if (readError) throw readError;
+  if (latest.last_date_played === today) throw new AlreadyPlayedError();
 
-  // 2) Save both new values and get the whole updated row back
+  // 2) Save everything in ONE update. The extra filter only matches the row if
+  //    it still hasn't been played today, so if two saves race (say, two tabs),
+  //    only the first one updates and the second gets no row back.
   const { data, error } = await client
     .from("quizusers")
     .update({
       points: latest.points + earned,
-      streak: latest.streak + 1,
-      day_completed: true, 
+      streak: latest.last_date_played === yesterday ? latest.streak + 1 : 1,
+      last_date_played: today,
     })
     .eq("id", userId) // only this player's row
+    .or(`last_date_played.is.null,last_date_played.neq.${today}`) // not played today
     .select(USER_COLUMNS)
-    .single()
-    .returns<QuizUser>();
+    .maybeSingle()
+    .returns<QuizUser | null>();
 
   if (error) throw error;
-  if (!data) throw new Error("Supabase returned no updated player.");
+  if (!data) throw new AlreadyPlayedError(); // the filter didn't match: already played
   return data;
 }
 
@@ -110,12 +140,14 @@ export async function clearPoints(userId: number): Promise<QuizUser> { //Debug f
   return data;
 }
 
-export async function clearDayCompleted(userId: number): Promise<QuizUser> { //Debug func to reset player day_completed status to false
-  const client = getSupabaseClient();
-
-  const { data, error } = await client
+// TESTING ONLY: sets (or clears, with null) the player's last played date.
+//   null        -> "never played": they can play today; streak shows 0
+//   yesterday   -> "played yesterday": they can play today and the streak
+//                  continues (+1) when they finish
+export async function setLastPlayed(userId: number, date: string | null): Promise<QuizUser> {
+  const { data, error } = await getSupabaseClient()
     .from("quizusers")
-    .update({ day_completed: false })
+    .update({ last_date_played: date })
     .eq("id", userId)
     .select(USER_COLUMNS)
     .single()

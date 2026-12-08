@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-08** — covers everything up to commit `665c9ae` ("Updated Start page and Background image") plus the simulated rewards shop, and the testing-only MSISDN login.
+> Last updated: **2026-12-08** — covers everything up to commit `8bc806b` ("Implement test login") plus the daily rules on Malaysia time (`last_date_played`).
 
 ## Contents
 
@@ -119,6 +119,7 @@ src/
     questions.ts        Question types, difficulties, column list
     users.ts            Player functions: find, create, record completion, leaderboard, delete all
     points.ts           Spark Points rules: POINTS, calculatePoints()
+    time.ts             Malaysia time (UTC+8): today / yesterday as "YYYY-MM-DD", date label
     rewards.ts          Rewards shop (simulation): voucher catalogue and prices
 docs/
   TECHNICAL.md          This document
@@ -305,8 +306,9 @@ All calls go through `@supabase/supabase-js`, which sends HTTPS requests to `{VI
 | 2 | `addQuestion` (App.tsx) | `.from("quizquestions").insert(q).select(QUESTION_COLUMNS).single()` | `POST /rest/v1/quizquestions` (`Prefer: return=representation`) | Admin form submit |
 | 3 | `findUserByMsisdn` (users.ts) | `.from("quizusers").select(USER_COLUMNS).eq("msisdn", n).limit(1).maybeSingle()` | `GET /rest/v1/quizusers?select=…&msisdn=eq.{n}&limit=1` | After the MSISDN is captured; Try again; after a reset |
 | 4 | `createUser` (users.ts) | `.from("quizusers").insert({msisdn, name}).select(USER_COLUMNS).single()` | `POST /rest/v1/quizusers` | Username screen submit |
-| 5a | `recordQuizCompletion` step 1 (users.ts) | `.from("quizusers").select("points, streak").eq("id", id).single()` | `GET /rest/v1/quizusers?select=points,streak&id=eq.{id}` | Quiz finished (registered players only) |
-| 5b | `recordQuizCompletion` step 2 (users.ts) | `.from("quizusers").update({points, streak}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` (body `{points, streak}`) | Straight after 5a |
+| 5a | `recordQuizCompletion` step 1 (users.ts) | `.from("quizusers").select("points, streak, last_date_played").eq("id", id).single()` | `GET /rest/v1/quizusers?select=points,streak,last_date_played&id=eq.{id}` | Quiz finished (registered players only). If `last_date_played` is today, stops with `AlreadyPlayedError` |
+| 5b | `recordQuizCompletion` step 2 (users.ts) | `.from("quizusers").update({points, streak, last_date_played}).eq("id", id).or("last_date_played.is.null,last_date_played.neq.{today}").select(USER_COLUMNS).maybeSingle()` | `PATCH /rest/v1/quizusers?id=eq.{id}&or=(last_date_played.is.null,last_date_played.neq.{today})` | Straight after 5a. The `or` filter only matches if not played today, so a second save the same day updates nothing (→ `AlreadyPlayedError`) |
+| 8b | `setLastPlayed` (users.ts) | `.from("quizusers").update({last_date_played}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` | Admin "Clear last played date" / "Set last played to yesterday" (**testing**) |
 | 7 | `resetPoints` (users.ts) | `.from("quizusers").update({points: 0, streak: 0}).eq("id", id).select(USER_COLUMNS).single()` | `PATCH /rest/v1/quizusers?id=eq.{id}` | Home "Reset Points" button (**testing**) |
 | 8 | `fetchLeaderboard` (users.ts) | `.from("quizusers").select("id, name, points").order("points", {ascending:false}).order("id", {ascending:true})` | `GET /rest/v1/quizusers?select=id,name,points&order=points.desc,id.asc` | Every time the Leaderboard page opens |
 | 6 | `deleteAllUsers` (users.ts) | `.from("quizusers").delete().gte("id", 0).select("id")` | `DELETE /rest/v1/quizusers?id=gte.0` | Admin "Reset all players" (testing) |
@@ -348,7 +350,7 @@ Typed in `src/lib/supabase.ts` (`Database` type). **If you change a table in Sup
 | `points` | number (real) | Spark Points total. Supabase default 0 |
 | `streak` | number (bigint) | Default 0. **Simple counter:** +1 for every completed quiz (not yet tied to calendar days) |
 | `created_at` | timestamp | |
-| `day_completed` | boolean | Set to true by `recordQuizCompletion`. Home blocks the quiz with a dialog while it's true. Not yet reset automatically each day. |
+| `last_date_played` | date, nullable | Malaysia date (`YYYY-MM-DD`) of the player's last completed quiz; `null` = never. Set by `recordQuizCompletion`. "Played today" = equals today in Malaysia, so it resets by itself at midnight. Replaced `day_completed` (2026-12-08); the old column is still in the table but unused and can be dropped. |
 
 ### Permissions needed (row-level security)
 
@@ -394,10 +396,14 @@ With the publishable key, the app needs these permissions:
 | `toMsisdnNumber(msisdn)` | Strips non-digits and returns a `number`. Throws if no digits are left. |
 | `findUserByMsisdn(msisdn)` | Returns the `QuizUser` or `null` (API call 3) |
 | `createUser(msisdn, name)` | Inserts a player (points and streak use their defaults) and returns the new row (API call 4) |
-| `recordQuizCompletion(userId, earned)` | Reads the current points and streak, writes `points + earned` and `streak + 1` in **one** update, and returns the updated row (API calls 5a, 5b) |
+| `recordQuizCompletion(userId, earned)` | Saves a finished quiz for **today in Malaysia**: reads points, streak and `last_date_played`; throws `AlreadyPlayedError` if already played today; otherwise writes `points + earned`, `streak` (+1 if last played yesterday, else 1) and `last_date_played = today` in **one** update with a not-played-today filter (API calls 5a, 5b) |
 | `resetPoints(userId)` | **Testing only.** Sets `points` and `streak` to 0 (API call 7). It doesn't update `App`'s copy of the player, so the screen shows the old values until the app reloads. |
 | *(type)* `LeaderboardEntry` | `{ id, name, points, rank }`. No MSISDN, since every player sees this list. |
 | `fetchLeaderboard()` | All players, highest points first (ties: lower id first), each given a rank (API call 8). **Competition ranking:** equal points share a rank and the next rank skips, e.g. 50, 50, 40 → 1, 1, 3. |
+| `hasPlayedToday(user)` | `last_date_played` equals today in Malaysia |
+| `currentStreak(user)` | The streak as it stands now: the saved `streak` if they played today or yesterday, otherwise 0 (a missed day breaks it) |
+| `AlreadyPlayedError` | Thrown when today's quiz was already completed. Message: "You've already completed today's quiz. Come back tomorrow!" |
+| `setLastPlayed(userId, date \| null)` | **Testing only.** Sets or clears `last_date_played` (API call 8b) |
 | `deleteAllUsers()` | **Testing only.** Deletes every player and returns the count (API call 6) |
 | *(type)* `PlayerStatus` | See [§7](#7-state-model) |
 
@@ -410,6 +416,18 @@ With the publishable key, the app needs these permissions:
 | *(types)* `Voucher`, `OwnedVoucher` | A voucher on sale (`id`, `brand`, `title`, `detail`, `cost`, `icon`) and one bought this session (`voucherId`, `purchasedAt`) |
 | `VOUCHERS` | 9 vouchers: ZUS Coffee and Tealive (70 pts), Grab (75), GrabFood, foodpanda and Shopee (80), Lazada, Touch 'n Go eWallet and GSC (85). **Pricing:** about a week of play at 60% correct buys one: a day at 3 of 5 right is 5 + 3 × 2 = 11 points, so a week is about 77. |
 | `findVoucher(id)` | The voucher with that id, or `undefined` |
+
+### `src/lib/time.ts`
+
+The quiz day runs from **midnight to midnight in Malaysia** (`Asia/Kuala_Lumpur`, UTC+8, no daylight saving), whatever time zone the phone is in.
+
+| Export | Description |
+|---|---|
+| `MALAYSIA_TZ` | `"Asia/Kuala_Lumpur"` |
+| `malaysiaDate(at?)` | `"YYYY-MM-DD"` in Malaysia for a moment (uses `Intl.DateTimeFormat("en-CA", { timeZone })`). Same format as the Supabase `date` column, so they compare directly. **Don't** use `toISOString()`: that's the UTC date, which changes at 8am in Malaysia. |
+| `todayInMalaysia()` / `yesterdayInMalaysia()` | Today's / yesterday's Malaysia date |
+| `todayLabelInMalaysia()` | Home hero label, e.g. "Tue 8 Dec" |
+| Limitation | Uses the phone's clock, so a changed clock could play twice in one real day. The fix is a Supabase function that takes the date from the database (see limitation #10). |
 
 ### `src/lib/points.ts`
 
@@ -430,10 +448,11 @@ With the publishable key, the app needs these permissions:
 | `testLogin(number)` | **Testing only** (Start page `onTestLogin`). Keeps the digits; throws if there aren't 8–15. Sets `msisdn` to `captured` with that number (as if the CDSDK gave it), clears the rewards simulation, runs `lookUpPlayer`, then starts the app: Home for an existing player, the name screen for an unknown number (which then creates a player with it). Sets the `usedTestLogin` ref so a late CDSDK result can't overwrite it with `guest`. |
 | `registerPlayer(name)` | Used by the Username screen. `createUser()`, then `registered`. Throws if there's no MSISDN. |
 | `addQuestion(question)` | Used by Admin. API call 2, then adds the row to `questions`. |
+| `setLastPlayedForTesting(when)` | Used by Admin (`onSetLastPlayed`, testing). `"never"` clears `last_date_played`; `"yesterday"` sets it to yesterday (Malaysia). Updates `player` with the returned row. |
 | `completeQuiz(earned)` | Used by Quiz (`onCompleteQuiz`). Returns `null` for non-registered players; otherwise `recordQuizCompletion()`, updates `player` (so Home and the quiz top bar refresh), and returns the updated row with this session's voucher spending taken off its points. |
 | `vouchers`, `spentPoints` (state) | **Rewards simulation.** Vouchers bought this session (`OwnedVoucher[]`, newest first) and the points spent on them. Memory only: reloading the app empties both. |
 | `buyVoucher(voucherId)` | Used by Rewards (`onBuyVoucher`). Throws with a message for the player if: the voucher doesn't exist, the player is a guest, they already own it (**one of each**), or they can't afford it. Otherwise adds the cost to `spentPoints` and the voucher to `vouchers`. No Supabase call. |
-| `shownPlayer` | The `player` every page receives: for registered players, `points` = saved points − `spentPoints` (never below 0). So Home, the quiz top bar and Rewards all show the spendable total. |
+| `shownPlayer` | The `player` every page receives: for registered players, `points` = saved points − `spentPoints` (never below 0), and `streak` = `currentStreak()` (0 after a missed day). So Home, the quiz top bar and Rewards all show the same values. |
 | `resetUsers()` | Used by Admin (testing). `deleteAllUsers()`, clears the simulated vouchers and spending, then looks up the current number again (so the player becomes `new`). |
 | `resetPoints()` | Used by Admin (testing). Sets points and streak to 0 in Supabase and clears `spentPoints` (vouchers are kept). |
 | `renderScreen()` | Returns the screen for the current step (1–5). `App` wraps it in the kit's `.app` frame (phone-width, full height; each screen scrolls inside it). Loading uses the kit's skeletons; the error uses its EmptyState card with "Try again". |
@@ -447,11 +466,11 @@ With the publishable key, the app needs these permissions:
 | `buildRound(pool)` | Shuffles the question bank, takes 5, shuffles each question's options and remaps `answerIndex` ([§11](#11-game-logic)) |
 | `choose(optionIndex)` | Locks the answer (one tap per question, no separate "Check" step); adds 1 to `score` if correct and records right/wrong in `outcomes` (colours the progress segments) |
 | `next()` | Moves to the next question. On the last question it calls `calculatePoints`, shows the results and calls `savePoints` |
-| `savePoints(earned)` | Calls `onCompleteQuiz` and sets `SaveStatus` (`saving` / `saved {points, streak}` / `guest` / `error`). Results text: "Saved! You now have N Spark Points and a N-quiz streak." |
-| `playAgain()` | Builds a new round and resets the round state |
+| `savePoints(earned)` | Calls `onCompleteQuiz` and sets `SaveStatus` (`saving` / `saved {points, streak}` / `guest` / `error`). Results text: "Saved! You now have N Spark Points and a N-day streak." An `AlreadyPlayedError` shows as the save error. |
+| `alreadyPlayed` (state) | Worked out once when the page opens: registered and `hasPlayedToday`. If true, the page shows only an EmptyState card "You've played today!" with "Back to home", so opening `/quiz` directly can't start a second round. (Checked once, so finishing today's quiz doesn't replace the results.) |
 | `resultTitle(score, total, name?)` | "Perfect score, {name}!" / "Brilliant, {name}!" / "Nice work, {name}!" / "Good try, {name}!" (no name for guests) |
 | Question UI | Kit's Quiz screen: shrink header with back to Home; **QuizTopBar** (5 progress segments: grey to-do, blue current, green/red answered; streak pill; the player's points chip, registered only; no timer yet); "QUESTION n OF 5 · CATEGORY"; question, with the **CategoryBackground** art for its category behind it; **AnswerTile**s A–D (tones default → correct / wrong / disabled). After a tap, the **FeedbackPanel** slides up: "Correct!" with a "+2 pts" chip and the category/difficulty, or "Not quite" with "The answer is X."; button "Continue" / "Got it" / "See results". |
-| Results UI | Kit's **ResultsCard** (final state, no tally animation): navy band with title, total pts, "n of 5 correct" and the segments; **ScoreLine**s for the breakdown and total; save status line ("Try saving again" on error); buttons "See leaderboard", "Back to home", "Play again". |
+| Results UI | Kit's **ResultsCard** (final state, no tally animation): navy band with title, total pts, "n of 5 correct" and the segments; **ScoreLine**s for the breakdown and total; save status line ("Try saving again" on error); buttons "See leaderboard" and "Back to home". **No "Play again"** (one quiz a day). |
 | Leaving | The back button throws away the current round; coming back starts a new one. (The kit's "leave quiz?" confirmation isn't built yet.) |
 
 ### `src/Home.tsx`
@@ -463,10 +482,10 @@ Layout follows the kit's Home screen (Q-01).
 | `Home()` | Reads `player` from the Outlet context. `user` = `player.user` when `registered`, otherwise `null` (guest). |
 | Header | `PageHeader` "Hi, {name}" / "Hi, Guest" with "Welcome to the Daily Quiz" under it |
 | Stat pills | `StatPill` streak (`user.streak`, "day streak") and points (`user.points`, "Spark Points"), or "–" for guests. Values come from the `quizusers` row loaded at start-up and updated after each quiz. No extra API call. (The kit's third pill, weekly rank, isn't shown yet.) |
-| Hero card | Kit's QuizHeroCard (Ready): "Today · {date}", a "{n}-day streak" chip when the streak is above 0, "Daily Quiz", and the yellow "Take the Daily Quiz!" button. It calls `startQuiz()`: if `user.day_completed` is true it opens the dialog; otherwise `navigate("/quiz")`. Guests always go to the quiz. |
+| Hero card | Kit's QuizHeroCard (Ready): "Today · {date}", a "{n}-day streak" chip when the streak is above 0, "Daily Quiz", and the yellow "Take the Daily Quiz!" button. It calls `startQuiz()`: if `hasPlayedToday(user)` (Malaysia date) it opens the dialog; otherwise `navigate("/quiz")`. Guests always go to the quiz. |
 | This week | `SectionTitle` + `<StreakWeek streak={user ? user.streak : 0} />` |
 | `showDoneMessage` (state) | `true` while the "You've played today!" `Dialog` (kit's CD/Dialog, blue info icon) is open. "Got it" or a tap on the scrim closes it. |
-| `todayLabel()` | Today's date for the hero card, e.g. "Mon 7 Dec" |
+| Date | Hero card label from `todayLabelInMalaysia()` |
 
 ### `src/StreakWeek.tsx`
 
@@ -550,7 +569,7 @@ Follows the kit's Rewards screen (Q-60) and reward sheet (Q-61). **Simulation:**
 | `addQuestion(event)` | Checks the form, drops empty answer slots and **remaps the chosen slot to its saved position**, then calls `onAdd` |
 | `resetUsers()` | `window.confirm`, then `onResetUsers`, then shows "Deleted N players" |
 | Questions table | All the questions, with the correct answer's text |
-| Layout | `PageHeader` "Admin", the form in a white card, "Testing tools" in a red-tinted card (kit library buttons: red "Reset all players", outlined "Reset Points" / "Reset Day Completed"), "Question bank (N)" table, tab bar |
+| Layout | `PageHeader` "Admin", the form in a white card, "Testing tools" in a red-tinted card (kit library buttons: red "Reset all players", outlined "Reset Points" / "Clear last played date" / "Set last played to yesterday"), a "Last played: … · Today (Malaysia): …" line, "Question bank (N)" table, tab bar |
 
 ### `src/Username.tsx`
 
@@ -579,7 +598,7 @@ Follows the kit's Rewards screen (Q-60) and reward sheet (Q-61). **Simulation:**
    - `answerIndex = order.indexOf(originalAnswerIndex)`
 
    Shuffling positions instead of answer text keeps track of where the correct answer went, even if two options have the same text.
-3. A new round is built on first load and on every "Play again".
+3. A new round is built when the quiz page loads. (There's no "Play again": one quiz a day.)
 
 ### Answering
 
@@ -601,11 +620,19 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 
 **Saving:** `onCompleteQuiz` → `App.completeQuiz` → `recordQuizCompletion` (read, then write points **and** streak together). Home and the header pill update from the returned row. Guests get the breakdown but nothing is saved.
 
-### Streak (simple counter)
+### Daily rules and streak (Malaysia time)
 
-- **+1 for every completed quiz**, in the same database update as the points. Points are only saved when the round is finished, so leaving halfway doesn't count.
-- It is **not** a calendar-day streak yet. Playing 3 times in one day gives a streak of 3, and missing a day doesn't reset it. Home still labels it "Day streak".
-- A real daily streak needs daily attempt tracking. That design is on hold: a `quizattempts` table with one row per player per Malaysia-time day, enforced by a unique rule.
+- **One quiz per day**, where a day is midnight to midnight in Malaysia (`lib/time.ts`). `quizusers.last_date_played` holds the Malaysia date of the last completed quiz.
+  - Home's button opens the "You've played today!" dialog when `hasPlayedToday`.
+  - The quiz page shows a "You've played today!" card instead of questions (covers opening `/quiz` directly).
+  - There's no "Play again".
+  - Saving refuses a second completion the same day (`AlreadyPlayedError`), including two saves racing, thanks to the update's not-played-today filter.
+  - An attempt only counts when finished: leaving halfway lets you start again (the open decision "count at start or at finish" is still the player-friendly one).
+- **Day streak**, saved in the same update as the points:
+  - last played **yesterday** → `streak + 1`;
+  - anything else (first quiz, or a missed day) → `1`.
+  - Shown streak = `currentStreak()`: the saved value if they played today or yesterday, otherwise **0**, so a broken streak shows 0 straight away even before they play again.
+- **Not yet:** the +10 (3-day) and +30 (7-day) streak bonuses; the week strip still fills from Monday by the streak count, not the actual days played.
 
 **Persistence:** points are stored only in Supabase. On every app start, `findUserByMsisdn` loads the latest total.
 
@@ -635,7 +662,7 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 | Where | What |
 |---|---|
 | Admin → Testing tools | **Reset Points**: sets the current player's points and streak to 0 (reload to see it, because App's `player` copy isn't updated) |
-| Admin → Testing tools | **Reset Day Completed**: sets `day_completed` to false (reload to see it, same reason), plus a "Completed: Yes/No" line |
+| Admin → Testing tools | **Clear last played date** (play today's quiz again; streak shows 0) and **Set last played to yesterday** (play today and see the streak carry on +1). The "Last played · Today (Malaysia)" line shows both dates. Updates the screen straight away |
 | Start page | **Log in with an MSISDN**: type any number to log in as that player (or create one with it). Works in a normal browser, no CDSDK needed |
 | Start page | `MSISDN: …` line (CDSDK result) and `Player: …` line (lookup result, e.g. `Haris (id 1, 13 pts, streak 0)`) |
 | Admin → Testing tools | **Reset all players**: asks for confirmation, then deletes every `quizusers` row |
@@ -673,9 +700,9 @@ npx tsc -b
 |---|---|---|---|
 | 1 | The publishable key is in the browser bundle, and the tables allow public read/write | Anyone can read every player (MSISDNs, points), change points, or delete players | Move writes to Supabase Edge Functions or RPCs that check the user; tighten the security rules (row-level security) |
 | 2 | The Admin page has no authentication | Anyone can add questions or reset players | Add admin authentication; remove the testing tools before launch |
-| 3 | Unlimited "Play again" | Players can farm points | Rule 1: one attempt per day (not built yet) |
-| 4 | `recordQuizCompletion` reads, then writes (two steps) | Two saves at the same moment could lose points or a streak count | A Supabase function doing `points = points + earned, streak = streak + 1` in one step |
-| 10 | The streak counts quizzes, not days | Replaying raises the streak; missing a day doesn't reset it | Daily attempt tracking (designed, on hold) |
+| 3 | One quiz a day uses the phone's clock | Changing the phone's date could allow a second quiz the same real day | Move the save into a Supabase function (RPC) that takes the date from the database |
+| 4 | `recordQuizCompletion` reads, then writes (two steps) | The not-played-today filter stops a double save on the same day, so points can't be lost that way any more; it's still two requests | The same Supabase function as #3 (one locked update) |
+| 10 | Daily rules run in the browser | The date, the once-a-day check and the streak are decided by the app (Supabase only filters the update), and the table is publicly writable | A Supabase function `complete_quiz` using `(now() at time zone 'Asia/Kuala_Lumpur')::date` |
 | 5 | No unique rule on `quizusers.msisdn` | Duplicate players are possible (for example, a double submit) | Add a unique rule in Supabase |
 | 6 | `msisdn` is numeric | Leading zeros are dropped | Change the column to `text` if the SDK can return numbers starting with 0 |
 | 7 | `idNumber` is assumed to be the MSISDN | It might be a different identifier | Confirm against the real `getUserInfo()` response |
@@ -692,7 +719,7 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 
 | Rule | Status | Notes |
 |---|---|---|
-| 1. One attempt per day | ❌ Not started | "Play again" is unlimited |
+| 1. One attempt per day | ✅ (app-side) | `last_date_played` on Malaysia time; Home dialog, quiz page block, no "Play again", save refuses a second completion. Uses the phone's clock (limitation #3) |
 | 1. 5 multiple-choice questions | ✅ | `QUESTIONS_PER_ROUND = 5` |
 | 1. New question set every day | ⚠️ Partly | A random 5 every round, not a fixed daily set |
 | 1. Must complete all 5 for participation points | ✅ | Points are only awarded after the last question |
@@ -702,7 +729,7 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2. Unanswered = incorrect | ❌ Not started | Needs the timer |
 | 3. Complete = 5, correct = 2 each, perfect = +5 | ✅ | `src/lib/points.ts` |
 | 3. 3-day streak +10, 7-day streak +30 | ❌ Not started | Needs the daily streak first |
-| 4. Daily streaks | ⚠️ Partly | Simple counter: +1 per completed quiz. No calendar-day logic or reset yet |
+| 4. Daily streaks | ✅ (app-side) | +1 when last played yesterday (Malaysia), back to 1 after a missed day; shows 0 once broken. Milestone bonuses not yet |
 | 5. Rewards and redemption | ⚠️ Simulated | Rewards tab with a voucher shop (points cost, one of each) and "My vouchers". In memory only: no stock, redemption limits or real claiming; purchases reset on reload, and spent points aren't saved to Supabase |
 | 6. Fair play | ❌ Not started | See [§14](#14-security-notes-and-known-limitations) |
 
@@ -734,3 +761,4 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-07 | — | Home: Monday–Sunday week streak tracker (`StreakWeek`), filled by the streak count for now |
 | 2026-12-08 | — | Rewards tab (simulation): voucher shop with Spark Points prices, one of each voucher, "My vouchers" with "Claim now" ("Nope you cant haha"); kit Badge, TabsPrimary, Sheet and Toast components |
 | 2026-12-08 | — | Testing: "Log in with an MSISDN" form on the Start page (`App.testLogin`) |
+| 2026-12-08 | — | Daily rules on Malaysia time: `last_date_played` replaces `day_completed`; one quiz per day (Home, quiz page, save), calendar-day streak, "Play again" removed; `lib/time.ts`; Admin "Clear last played date" / "Set last played to yesterday" |

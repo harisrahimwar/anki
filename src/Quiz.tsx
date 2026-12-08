@@ -14,6 +14,7 @@ import {
 } from "./components";
 import { Icon } from "./icons";
 import { calculatePoints, POINTS, type PointsAward } from "./lib/points";
+import { hasPlayedToday } from "./lib/users";
 import type { QuizQuestionRow } from "./lib/questions";
 
 const QUESTIONS_PER_ROUND = 5;
@@ -76,6 +77,9 @@ function Quiz() {
   const isLast = index === questions.length - 1;
   const isCorrect = isAnswered && selected === current?.answerIndex;
   const user = player.state === "registered" ? player.user : null;
+  // Once a day: decided when the page opens. (Checked once, not on every
+  // render, so finishing today's quiz doesn't swap the results for this.)
+  const [alreadyPlayed] = useState(() => user !== null && hasPlayedToday(user));
 
   // Tapping an answer submits it straight away (answers are locked once chosen)
   function choose(optionIndex: number) {
@@ -118,17 +122,6 @@ function Quiz() {
     }
     setIndex((i) => i + 1);
     setSelected(null);
-  }
-
-  function playAgain() {
-    setQuestions(buildRound(pool));
-    setIndex(0);
-    setSelected(null);
-    setScore(0);
-    setOutcomes([]);
-    setIsFinished(false);
-    setAward(null);
-    setSaveStatus(null);
   }
 
   // One progress segment per question: green/red once answered,
@@ -183,7 +176,7 @@ function Quiz() {
                 >
                   {saveStatus?.state === "saving" && "Saving your progress..."}
                   {saveStatus?.state === "saved" &&
-                    `Saved! You now have ${saveStatus.points} Spark Points and a ${saveStatus.streak}-quiz streak.`}
+                    `Saved! You now have ${saveStatus.points} Spark Points and a ${saveStatus.streak}-day streak.`}
                   {saveStatus?.state === "guest" &&
                     "Playing as a guest, so your points and streak weren't saved."}
                   {saveStatus?.state === "error" &&
@@ -200,9 +193,6 @@ function Quiz() {
                 <Button3D variant="secondary" onClick={() => navigate("/")}>
                   Back to home
                 </Button3D>
-                <Button3D variant="secondary" onClick={playAgain}>
-                  Play again
-                </Button3D>
               </div>
             </div>
           </div>
@@ -212,6 +202,24 @@ function Quiz() {
   }
 
   // ---------- Loading / error / no questions ----------
+  // ---------- Already played today (e.g. opened /quiz directly) ----------
+  if (alreadyPlayed) {
+    return (
+      <div className="screen screen--quiz">
+        <PageHeader variant="shrink" title="Daily Quiz" backTo="/" />
+        <div className="page-body">
+          <EmptyCard
+            icon="clock"
+            title="You've played today!"
+            text="You've already completed today's quiz. Come back tomorrow for a new one."
+            actionLabel="Back to home"
+            onAction={() => navigate("/")}
+          />
+        </div>
+      </div>
+    );
+  }
+
   if (loadError || isLoading || !current) {
     return (
       <div className="screen screen--quiz">

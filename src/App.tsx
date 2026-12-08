@@ -11,13 +11,15 @@ import {
 } from "./lib/questions";
 import { findVoucher, type OwnedVoucher } from "./lib/rewards";
 import { getSupabaseClient } from "./lib/supabase";
+import { yesterdayInMalaysia } from "./lib/time";
 import {
   createUser,
   deleteAllUsers,
   findUserByMsisdn,
   recordQuizCompletion,
   clearPoints,
-  clearDayCompleted,
+  currentStreak,
+  setLastPlayed,
   type PlayerStatus,
   type QuizUser,
 } from "./lib/users";
@@ -31,9 +33,12 @@ export type AppOutletContext = {
   onAdd: (question: NewQuizQuestion) => Promise<void>;
   onResetUsers: () => Promise<number>; // testing only: empties "quizusers"
   onResetPoints: () => Promise<QuizUser | null>; // testing only: resets points and streak to 0
-  onResetDayCompleted: () => Promise<QuizUser | null>; // testing only: resets day_completed to false
-  // Saves a finished quiz for the signed-in player (adds the points and +1 streak).
-  // Returns their updated row, or null for a guest (no MSISDN, nowhere to save).
+  // Testing only: sets the player's last played date to "never" (can play
+  // today, streak 0) or "yesterday" (can play today, streak carries on)
+  onSetLastPlayed: (when: "never" | "yesterday") => Promise<QuizUser | null>;
+  // Saves a finished quiz for the signed-in player: adds the points, updates
+  // the day streak and marks today (Malaysia) as played. Returns their updated
+  // row, or null for a guest. Throws AlreadyPlayedError if they'd played today.
   onCompleteQuiz: (earned: number) => Promise<QuizUser | null>;
   // Rewards shop (SIMULATION, kept in memory only): vouchers bought this
   // session, and buying one. `player.points` above already has the points
@@ -236,24 +241,33 @@ function App() {
     return reset;
   }
 
-  async function resetDayCompleted() {
-    if (player.state !== "registered") 
-      return null; // guests can't save progress
-    const reset = await clearDayCompleted(player.user.id);
-    if (msisdn.state === "captured") {
-      await lookUpPlayer(msisdn.msisdn);
-    }
-    return reset;
+  // TESTING ONLY (Admin page): pretend the player last played never / yesterday,
+  // so today's quiz can be played again and the streak logic can be tested
+  async function setLastPlayedForTesting(when: "never" | "yesterday") {
+    if (player.state !== "registered") return null; // guests have no saved row
+    const updated = await setLastPlayed(
+      player.user.id,
+      when === "never" ? null : yesterdayInMalaysia(),
+    );
+    setPlayer({ state: "registered", user: updated });
+    return updated;
   }
 
   // What every page receives through the Outlet (see AppOutletContext)
-  // The player as every page sees it: their saved points minus what they've
-  // spent in the rewards shop this session (never below 0)
+  // The player as every page sees it:
+  //   points - their saved points minus what they've spent in the rewards
+  //            shop this session (never below 0)
+  //   streak - the streak as it stands today: 0 if they've missed a day
+  //            (see currentStreak in lib/users.ts)
   const shownPlayer: PlayerStatus =
     player.state === "registered"
       ? {
           state: "registered",
-          user: { ...player.user, points: Math.max(0, player.user.points - spentPoints) },
+          user: {
+            ...player.user,
+            points: Math.max(0, player.user.points - spentPoints),
+            streak: currentStreak(player.user),
+          },
         }
       : player;
 
@@ -266,7 +280,7 @@ function App() {
     onAdd: addQuestion,
     onResetUsers: resetUsers,
     onResetPoints: resetPoints,
-    onResetDayCompleted: resetDayCompleted,
+    onSetLastPlayed: setLastPlayedForTesting,
     onCompleteQuiz: completeQuiz,
     vouchers,
     onBuyVoucher: buyVoucher,

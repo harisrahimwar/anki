@@ -3,6 +3,7 @@ import { useOutletContext } from "react-router";
 import type { AppOutletContext } from "./App";
 import { Button3D, PageHeader, SectionTitle, TabBar } from "./components";
 import { DIFFICULTIES } from "./lib/questions";
+import { todayInMalaysia } from "./lib/time";
 
 const LETTERS = ["A", "B", "C", "D"];
 const EMPTY_OPTIONS = ["", "", "", ""];
@@ -11,7 +12,7 @@ function Admin() {
   const { player } = useOutletContext<AppOutletContext>();
   const user = player.state === "registered" ? player.user : null;
 
-  const { questions, isLoading, loadError, onAdd, onResetUsers, onResetPoints, onResetDayCompleted } =
+  const { questions, isLoading, loadError, onAdd, onResetUsers, onResetPoints, onSetLastPlayed } =
     useOutletContext<AppOutletContext>();
   const [question, setQuestion] = useState("");
   const [category, setCategory] = useState("");
@@ -126,19 +127,16 @@ function Admin() {
     }
   }
 
-   async function resetDayCompleted() {
-    // window.confirm shows the browser's OK / Cancel box; Cancel stops here
-    const confirmed = window.confirm(
-      "Reset day completed status for the current player? This can't be undone.",
-    );
-    if (!confirmed) return;
-
+  // TESTING ONLY: pretend the player last played never / yesterday
+  async function setLastPlayed(when: "never" | "yesterday") {
     setIsResetting(true);
     setResetMessage("");
     try {
-      const reset = await onResetDayCompleted();
+      const updated = await onSetLastPlayed(when);
       setResetMessage(
-        `Reset ${reset}'s day completed status`,
+        updated
+          ? `${updated.name}'s last played date is now ${updated.last_date_played ?? "never"}.`
+          : "Guests have no saved player to change.",
       );
     } catch (error) {
       setResetMessage(
@@ -238,7 +236,7 @@ function Admin() {
         <section className="admin-card admin-card--testing" aria-labelledby="admin-testing-heading">
           <h2 className="t-h5" id="admin-testing-heading">Testing tools</h2>
           <p className="t-sm-r c-secondary">
-            Clears every player so you can test the first-visit name prompt again.
+            "Reset all players" clears every player so you can test the name prompt again. The last-played buttons let you replay today's quiz, or test the day streak carrying on from yesterday.
           </p>
           <div className="admin-card__actions">
             <button
@@ -249,15 +247,20 @@ function Admin() {
             >
               {isResetting ? "Resetting..." : "Reset all players"}
             </button>
-            {/* For testing only. Remove these two buttons in production. */}
+            {/* For testing only. Remove these buttons in production. */}
             <button className="lib-btn lib-btn--secondary t-base-b" type="button" onClick={() => resetPoints()}>
               Reset Points
             </button>
-            <button className="lib-btn lib-btn--secondary t-base-b" type="button" onClick={() => resetDayCompleted()}>
-              Reset Day Completed
+            <button className="lib-btn lib-btn--secondary t-base-b" type="button" onClick={() => void setLastPlayed("never")} disabled={isResetting}>
+              Clear last played date
+            </button>
+            <button className="lib-btn lib-btn--secondary t-base-b" type="button" onClick={() => void setLastPlayed("yesterday")} disabled={isResetting}>
+              Set last played to yesterday
             </button>
           </div>
-          <p className="t-sm-b">Completed today: {user?.day_completed ? "Yes" : "No"}</p>
+          <p className="t-sm-b">
+            Last played: {user?.last_date_played ?? "never"} · Today (Malaysia): {todayInMalaysia()}
+          </p>
           {resetMessage && <p className="t-sm-r" role="status">{resetMessage}</p>}
         </section>
 

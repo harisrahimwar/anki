@@ -42,7 +42,7 @@ type Database = {
           points: number;
           streak: number;
           created_at: string;
-          day_completed: boolean; // true if the player has completed today's quiz
+          last_date_played: string | null; // "YYYY-MM-DD" (Malaysia date) of their last completed quiz; null = never
         };
         Insert: {
           id?: number;
@@ -51,7 +51,7 @@ type Database = {
           points?: number; // defaults to 0 in Supabase
           streak?: number; // defaults to 0 in Supabase
           created_at?: string;
-          day_completed?: boolean; // defaults to false in Supabase
+          last_date_played?: string | null; // null (never played) by default
         };
         Update: {
           id?: number;
@@ -60,7 +60,7 @@ type Database = {
           points?: number;
           streak?: number;
           created_at?: string;
-          day_completed?: boolean;
+          last_date_played?: string | null;
         };
         Relationships: [];
       };

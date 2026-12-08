@@ -11,15 +11,8 @@ import {
   TabBar,
 } from "./components";
 import StreakWeek from "./StreakWeek";
-
-// Today's date for the hero card, e.g. "Mon 7 Dec"
-function todayLabel() {
-  return new Date().toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-}
+import { todayLabelInMalaysia } from "./lib/time";
+import { hasPlayedToday } from "./lib/users";
 
 // Home page: shown after the start page (and the name prompt for new players).
 // Shows the player's name, Spark Points and streak from "quizusers",
@@ -39,7 +32,8 @@ function Home() {
   // A click handler can't display JSX it returns, so instead it flips
   // state, and the dialog below renders because of that state.
   function startQuiz() {
-    if (user?.day_completed) {
+    // "Today" is the Malaysia date (see lib/time.ts)
+    if (user && hasPlayedToday(user)) {
       setShowDoneMessage(true);
       return;
     }
@@ -71,7 +65,7 @@ function Home() {
           {/* DQ/QuizHeroCard (Ready): the call to action for today's quiz */}
           <section className="hero-card">
             <div className="hero-card__top">
-              <span className="hero-card__overline t-xs-b">Today · {todayLabel()}</span>
+              <span className="hero-card__overline t-xs-b">Today · {todayLabelInMalaysia()}</span>
               {user && user.streak > 0 && (
                 <MultiplierChip type="streak">{user.streak}-day streak</MultiplierChip>
               )}
