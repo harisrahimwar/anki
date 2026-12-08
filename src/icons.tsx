@@ -30,6 +30,13 @@ const PATHS = {
     'wifi-off': ['M2 2L22 22', 'M8.5 16.5a5 5 0 0 1 7 0', 'M2 8.82a15 15 0 0 1 4.17-2.65', 'M10.66 5c4.01-.36 8.14.9 11.34 3.76', 'M16.85 11.25a10 10 0 0 1 2.22 1.68', 'M5 13a10 10 0 0 1 5.24-2.76', 'M12 20h.01'],
   // Added for this app (not in the kit): Admin tab
   shield: ['M12 3L4.5 6V11.5C4.5 16.1 7.6 19.7 12 21C16.4 19.7 19.5 16.1 19.5 11.5V6L12 3Z', 'M9 12L11 14L15 10'],
+  // Added for the rewards shop (voucher tiles), same 24 px / stroke 2 style
+  coffee: ['M17 8h1a4 4 0 1 1 0 8h-1', 'M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8Z', 'M6 2v2', 'M10 2v2', 'M14 2v2'],
+  car: ['M5 17h14v-5l-2-5H7l-2 5v5Z', 'M5 12h14', 'M7 17v2', 'M17 17v2', 'M8 14.5h.01', 'M16 14.5h.01'],
+  utensils: ['M3 2v7c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2V2', 'M6 2v20', 'M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7'],
+  'shopping-bag': ['M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z', 'M3 6h18', 'M16 10a4 4 0 0 1-8 0'],
+  wallet: ['M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H5', 'M16 14h.01'],
+  ticket: ['M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7Z', 'M13 5v2', 'M13 11v2', 'M13 17v2'],
 } satisfies Record<string, string[]>;
 
 export type IconName = keyof typeof PATHS;

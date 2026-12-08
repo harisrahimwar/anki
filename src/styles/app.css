@@ -21,8 +21,8 @@
 .avatar--initial { display: grid; place-items: center; color: var(--navy-blue-900); font: 700 16px/1 var(--font-heading); }
 .avatar--initial.avatar--68 { font-size: 26px; }
 
-/* ---------- Tab bar with three tabs (Home / Leaderboard / Admin) ---------- */
-.tab-bar--3 { justify-content: space-around; }
+/* ---------- App tab bar (Home / Leaderboard / Rewards / Admin) ---------- */
+.tab-bar--app { justify-content: space-around; }
 /* Admin's icon is always red, active or not */
 .tab-item--admin .tab-item__icon,
 .tab-item--admin.is-active .tab-item__icon { color: var(--error-600); }
@@ -91,3 +91,6 @@ ol.leader-list { margin: 0; padding: 0; list-style: none; }
 /* Page header without its nav row: give the title the space the row had */
 .ngca-header--no-nav .ngca-header__title { padding-top: 24px; padding-bottom: 24px; }
 .results-card__footer .sbtn { align-self: center; }
+
+/* Toast at the top of the screen (while a bottom sheet is open) */
+.toast-host--top { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }

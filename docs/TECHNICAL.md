@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-07** — covers everything up to commit `bfa3e16` ("Leaderboard") plus the overhaul to the designer's new design system (`cd-daily-quiz-web`).
+> Last updated: **2026-12-08** — covers everything up to commit `665c9ae` ("Updated Start page and Background image") plus the simulated rewards shop.
 
 ## Contents
 
@@ -100,6 +100,7 @@ src/
   Home.tsx              Home page: name, Spark Points, streak, "Take the Daily Quiz!"
   StreakWeek.tsx        Monday–Sunday streak tracker shown on Home
   Leaderboard.tsx       Leaderboard page: top-3 podium + ranked list of all players
+  Rewards.tsx           Rewards page: simulated voucher shop + "My vouchers" (no backend)
   CategoryBackground.tsx Big faded category icon behind each quiz question (kit art)
   components.tsx        React versions of the kit's components (PageHeader, Button3D, TabBar, Dialog…)
   Quiz.tsx              The quiz: rounds, answering, results, points
@@ -118,6 +119,7 @@ src/
     questions.ts        Question types, difficulties, column list
     users.ts            Player functions: find, create, record completion, leaderboard, delete all
     points.ts           Spark Points rules: POINTS, calculatePoints()
+    rewards.ts          Rewards shop (simulation): voucher catalogue and prices
 docs/
   TECHNICAL.md          This document
 ```
@@ -182,9 +184,10 @@ flowchart TD
 | `/` | `App` → `Home` (index route) | Name, Spark Points, streak, "Take the Daily Quiz!" |
 | `/quiz` | `App` → `Quiz` | The daily quiz |
 | `/leaderboard` | `App` → `Leaderboard` | Top-3 podium and every player's rank and points |
+| `/rewards` | `App` → `Rewards` | Simulated rewards shop: buy vouchers with Spark Points (in memory only) |
 | `/admin` | `App` → `Admin` | Admin panel |
 
-**Tab bar (`TabBar` in `components.tsx`, the kit's DQ/TabBar)**: Home, Leaderboard and Admin each draw it at the bottom of their screen, with their own tab marked active. The quiz has no tab bar, so a round can't be left by tapping a tab. The Admin icon is always red. (The kit's bar has Friends and Rewards tabs; those features don't exist yet.)
+**Tab bar (`TabBar` in `components.tsx`, the kit's DQ/TabBar)**: Home, Leaderboard, Rewards and Admin each draw it at the bottom of their screen, with their own tab marked active. The quiz has no tab bar, so a round can't be left by tapping a tab. The Admin icon is always red. (The kit's bar has a Friends tab; that feature doesn't exist yet.)
 
 All routes are children of `App`, so **every route goes through `App`'s gating** (start page, then profile).
 
@@ -222,6 +225,7 @@ The MSISDN capture and the player lookup run **in the background while the start
 | Username | `Username.tsx` | Player is `new` | Name input (2–20 characters) → creates the `quizusers` row |
 | Profile error | inline in `App.tsx` | Player is `error` | Error message + Try again |
 | Home | `Home.tsx` | `/`, player is `registered` or `guest` | Header "Hi, {name}" (guests: "Hi, Guest"). Stat pills (day streak, Spark Points; guests see "–" and a note), the navy quiz hero card with "Take the Daily Quiz!" (goes to `/quiz`, or opens the "played today" dialog), then "This week" with the week strip. Tab bar |
+| Rewards | `Rewards.tsx` | `/rewards` | Navy summary card (spendable points, vouchers collected), Shop / My vouchers tabs, voucher rows; tapping one opens the voucher sheet (Exchange, or Claim now). Simulation only |
 | Leaderboard | `Leaderboard.tsx` | `/leaderboard` | Navy header "Leaderboard". Top-3 podium, then "All players" with rank, name and points; your own row highlighted |
 | Quiz | `Quiz.tsx` | `/quiz` | 5-question round, results, points. Back button and "Back to home" return to `/` |
 | Admin | `Admin.tsx` | `/admin`, after the start gate | Add a question, question table, "Reset all players". "Back to home" link |
@@ -397,6 +401,16 @@ With the publishable key, the app needs these permissions:
 | `deleteAllUsers()` | **Testing only.** Deletes every player and returns the count (API call 6) |
 | *(type)* `PlayerStatus` | See [§7](#7-state-model) |
 
+### `src/lib/rewards.ts`
+
+**Simulation only:** nothing here talks to Supabase.
+
+| Export | Description |
+|---|---|
+| *(types)* `Voucher`, `OwnedVoucher` | A voucher on sale (`id`, `brand`, `title`, `detail`, `cost`, `icon`) and one bought this session (`voucherId`, `purchasedAt`) |
+| `VOUCHERS` | 9 vouchers: ZUS Coffee and Tealive (70 pts), Grab (75), GrabFood, foodpanda and Shopee (80), Lazada, Touch 'n Go eWallet and GSC (85). **Pricing:** about a week of play at 60% correct buys one: a day at 3 of 5 right is 5 + 3 × 2 = 11 points, so a week is about 77. |
+| `findVoucher(id)` | The voucher with that id, or `undefined` |
+
 ### `src/lib/points.ts`
 
 | Export | Description |
@@ -415,8 +429,12 @@ With the publishable key, the app needs these permissions:
 | `lookUpPlayer(number, isCurrent?)` | Sets `checking`, then `registered`, `new` or `error` |
 | `registerPlayer(name)` | Used by the Username screen. `createUser()`, then `registered`. Throws if there's no MSISDN. |
 | `addQuestion(question)` | Used by Admin. API call 2, then adds the row to `questions`. |
-| `completeQuiz(earned)` | Used by Quiz (`onCompleteQuiz`). Returns `null` for non-registered players; otherwise `recordQuizCompletion()`, updates `player` (so Home and the quiz top bar refresh), and returns the updated row. |
-| `resetUsers()` | Used by Admin (testing). `deleteAllUsers()`, then looks up the current number again (so the player becomes `new`). |
+| `completeQuiz(earned)` | Used by Quiz (`onCompleteQuiz`). Returns `null` for non-registered players; otherwise `recordQuizCompletion()`, updates `player` (so Home and the quiz top bar refresh), and returns the updated row with this session's voucher spending taken off its points. |
+| `vouchers`, `spentPoints` (state) | **Rewards simulation.** Vouchers bought this session (`OwnedVoucher[]`, newest first) and the points spent on them. Memory only: reloading the app empties both. |
+| `buyVoucher(voucherId)` | Used by Rewards (`onBuyVoucher`). Throws with a message for the player if: the voucher doesn't exist, the player is a guest, they already own it (**one of each**), or they can't afford it. Otherwise adds the cost to `spentPoints` and the voucher to `vouchers`. No Supabase call. |
+| `shownPlayer` | The `player` every page receives: for registered players, `points` = saved points − `spentPoints` (never below 0). So Home, the quiz top bar and Rewards all show the spendable total. |
+| `resetUsers()` | Used by Admin (testing). `deleteAllUsers()`, clears the simulated vouchers and spending, then looks up the current number again (so the player becomes `new`). |
+| `resetPoints()` | Used by Admin (testing). Sets points and streak to 0 in Supabase and clears `spentPoints` (vouchers are kept). |
 | `renderScreen()` | Returns the screen for the current step (1–5). `App` wraps it in the kit's `.app` frame (phone-width, full height; each screen scrolls inside it). Loading uses the kit's skeletons; the error uses its EmptyState card with "Try again". |
 
 ### `src/Quiz.tsx`
@@ -492,7 +510,11 @@ React versions of the designer's kit components (`ds components.js`). Each outpu
 | `ProgressSegment({ state })` | DQ/ProgressSegment | todo / current / correct / wrong |
 | `ScoreLine({ type, label, value })` | DQ/ScoreLine | default / bonus / multiplier / total |
 | `Avatar({ name, size? })` | Profile picture | Shows the player's **initial** on the yellow circle (no pictures yet) |
-| `TabBar({ active })` | DQ/TabBar | Home / Leaderboard / Admin (red icon). The kit's Friends and Rewards tabs aren't included yet. |
+| `TabBar({ active })` | DQ/TabBar | Home / Leaderboard / Rewards / Admin (red icon). The kit's Friends tab isn't included yet. |
+| `Badge({ kind })` | Badge (library) | primary / success / gray |
+| `TabsPrimary({ items, value, onChange })` | NGCA tabs (Primary) | Pill-shaped segmented tabs |
+| `Sheet({ title, onClose, children })` | CD/SheetHeader + sheet | Bottom sheet over the screen; the scrim or ✕ closes it |
+| `Toast({ kind, top?, children })` | DQ/Toast | Success or error pill near the bottom; `top` moves it to the top while a sheet is open. The page controls how long it shows. |
 | `Dialog({ icon, tone?, title, body, onClose, children })` | CD/Dialog | `tone="info"` = blue icon (kit's is red); children are the buttons |
 | `EmptyCard({ icon, title, text, warn?, actionLabel?, onAction? })` | DQ/EmptyState | Empty and error states |
 | `Skeleton({ height, style? })` | DQ/Skeleton | Loading placeholder |
@@ -503,6 +525,20 @@ React versions of the designer's kit components (`ds components.js`). Each outpu
 |---|---|
 | `Icon({ name, size?, className? })` | One component for every icon. The paths are the kit's icon set (`ds icons.js`, from Figma: 24×24, stroke 2, colour from `currentColor`), plus `shield` (Admin tab, app addition). |
 | *(type)* `IconName` | Every available name (check, x, flame, star, zap, trophy, crown, home, clock, wifi-off, …) |
+
+### `src/Rewards.tsx`
+
+Follows the kit's Rewards screen (Q-60) and reward sheet (Q-61). **Simulation:** purchases live in App's memory only.
+
+| Item | Description |
+|---|---|
+| Summary card | Kit's `rewards-summary`: "{points} Spark Points" (spendable) and "{n} vouchers collected"; guests see "Playing as a guest" |
+| Tabs | `TabsPrimary`: **Shop** and **My vouchers (n)** |
+| Shop | Every voucher as a kit RewardRow (icon tile, brand, what you get, badge). Badge: "Owned" (green), "{cost} pts" (blue if affordable, grey if not) |
+| My vouchers | Bought vouchers, newest first, "bought {time}" and a green "Ready to use" badge. Empty: EmptyState card with "Go to shop" |
+| Voucher sheet | Kit reward detail: tile, brand, title, badge, details box (Details + Cost or Bought). Shop button: yellow "Exchange for {cost} pts", or a disabled button saying why not ("Already in My vouchers", "Guests can't exchange points", "Need {n} more points"). My vouchers button: **"Claim now"**, which only shows the error toast **"Nope you cant haha"**. |
+| `buy(voucher)` | Calls `onBuyVoucher`; success closes the sheet and toasts "{brand} voucher added to My vouchers"; an error toasts its message |
+| Toast | Shown for 2.5 s (`TOAST_MS`); at the top of the screen while a sheet is open |
 
 ### `src/Admin.tsx`
 
@@ -585,7 +621,7 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 - **Type:** Montserrat 700 headings (`.t-h1`–`.t-h5`), Lato 400/700 body (`.t-lg-b`, `.t-base-b/-r`, `.t-sm-b/-r`, `.t-xs-b/-r`, `.t-xxs-b`); `.c-secondary` / `.c-tertiary` colours.
 - **"Playful 3D" look:** buttons, tiles and pills have a solid darker bottom edge (`box-shadow: 0 Npx 0`); `.dq-press` pushes them down on tap.
 - **Layout:** `.app` (max 480 px, full height, centred) holds one `.screen` at a time; `.screen__scroll` scrolls, the tab bar / pinned row / feedback panel stay fixed at the bottom.
-- **Kit parts not used yet** (features don't exist): timer, check-before-submit, other question types (multi-select, true/false, fill-in, match, order), points pop-ups and confetti, results tally animation and rank, streak sheet, friends, rewards, invite card, review screen, leaderboard filters, toasts, "leave quiz?" dialog, reduce-motion switch, profile pictures (`assets/avatars/`).
+- **Kit parts not used yet** (features don't exist): timer, check-before-submit, other question types (multi-select, true/false, fill-in, match, order), points pop-ups and confetti, results tally animation and rank, streak sheet, friends, invite card, rewards filters and month groups, review screen, leaderboard filters, "leave quiz?" dialog, reduce-motion switch, profile pictures (`assets/avatars/`).
 - **Images:** the four start-page images from the old prototype stay in `src/assets/start/*.webp`.
 
 ---
@@ -642,6 +678,7 @@ npx tsc -b
 | 7 | `idNumber` is assumed to be the MSISDN | It might be a different identifier | Confirm against the real `getUserInfo()` response |
 | 8 | Questions are checked in the browser | The correct answers are sent to the browser, so a player could see them | Do the scoring on the server (Edge Function) |
 | 9 | All 100+ questions load on start | Fine now; slower as the bank grows | Pick each round's questions on the server |
+| 11 | The rewards shop is a simulation | Vouchers and spent points live in memory: reloading clears the vouchers and shows the full Supabase points again. Finishing a quiz saves `saved points + earned` (spending isn't saved), and the leaderboard shows saved points | Store purchases in a Supabase table and deduct points there, ideally on the server |
 
 ---
 
@@ -662,7 +699,7 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 3. Complete = 5, correct = 2 each, perfect = +5 | ✅ | `src/lib/points.ts` |
 | 3. 3-day streak +10, 7-day streak +30 | ❌ Not started | Needs the daily streak first |
 | 4. Daily streaks | ⚠️ Partly | Simple counter: +1 per completed quiz. No calendar-day logic or reset yet |
-| 5. Rewards and redemption | ❌ Not started | |
+| 5. Rewards and redemption | ⚠️ Simulated | Rewards tab with a voucher shop (points cost, one of each) and "My vouchers". In memory only: no stock, redemption limits or real claiming; purchases reset on reload, and spent points aren't saved to Supabase |
 | 6. Fair play | ❌ Not started | See [§14](#14-security-notes-and-known-limitations) |
 
 ---
@@ -689,5 +726,6 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-07 | `bfa3e16` | Leaderboard page (`/leaderboard`) with a top-3 podium; footer tab bar (Home / Leaderboard / Admin, red Admin icon), hidden during the quiz; Home header's Admin link removed |
 | 2026-12-07 | — | **UI overhaul to the designer's new design system** (`cd-daily-quiz-web`): kit CSS in `src/styles/ds/`, `components.tsx`, `Icon`; every screen restyled (Home hero card and stat pills, quiz top bar / answer tiles / feedback panel, results card, podium and leader rows with your row pinned, tab bar per screen, CD/Dialog). `style.css` and `BottomNav.tsx` removed. Page title "CelcomDigi Daily Quiz". |
 | 2026-12-07 | — | Quiz: category background art behind each question (kit DQ/CategoryBackground, `CategoryBackground.tsx`) |
-| 2026-12-07 | — | Start page text rewritten for the Daily Quiz (was "Pocket Passport" travel trivia) |
+| 2026-12-07 | `665c9ae` | Start page text rewritten for the Daily Quiz (was "Pocket Passport" travel trivia) |
 | 2026-12-07 | — | Home: Monday–Sunday week streak tracker (`StreakWeek`), filled by the streak count for now |
+| 2026-12-08 | — | Rewards tab (simulation): voucher shop with Spark Points prices, one of each voucher, "My vouchers" with "Claim now" ("Nope you cant haha"); kit Badge, TabsPrimary, Sheet and Toast components |

@@ -196,16 +196,17 @@ export function Avatar({ name, size = 40 }: { name: string; size?: 40 | 68 }) {
 
 /* ---------- DQ/TabBar + DQ/TabItem ----------
    The kit's bar has Home / Leaderboard / Friends / Rewards. This app has
-   Home / Leaderboard / Admin for now; Admin's icon is always red. */
-type Tab = "home" | "leaderboard" | "admin";
+   Home / Leaderboard / Rewards / Admin for now; Admin's icon is always red. */
+type Tab = "home" | "leaderboard" | "rewards" | "admin";
 const TABS: { value: Tab; label: string; icon: IconName; to: string }[] = [
   { value: "home", label: "Home", icon: "home", to: "/" },
   { value: "leaderboard", label: "Leaderboard", icon: "trophy", to: "/leaderboard" },
+  { value: "rewards", label: "Rewards", icon: "gift", to: "/rewards" },
   { value: "admin", label: "Admin", icon: "shield", to: "/admin" },
 ];
 export function TabBar({ active }: { active: Tab }) {
   return (
-    <nav className="tab-bar tab-bar--3" aria-label="Main">
+    <nav className="tab-bar tab-bar--app" aria-label="Main">
       {TABS.map((tab) => {
         const isActive = tab.value === active;
         return (
@@ -301,4 +302,97 @@ export function EmptyCard({
 /* ---------- DQ/Skeleton (loading placeholder) ---------- */
 export function Skeleton({ height, style }: { height: number; style?: CSSProperties }) {
   return <div className="skel" style={{ height, ...style }} aria-hidden="true" />;
+}
+
+/* ---------- Badge (library, sm) ---------- */
+export function Badge({
+  kind = "primary",
+  children,
+}: {
+  kind?: "primary" | "success" | "gray";
+  children: ReactNode;
+}) {
+  return <span className={`badge badge--${kind} t-xs-b`}>{children}</span>;
+}
+
+/* ---------- NGCA tabs (Primary): pill-shaped segmented tabs ---------- */
+export function TabsPrimary<T extends string>({
+  items,
+  value,
+  onChange,
+}: {
+  items: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="ngca-tabs--primary is-fill" role="tablist">
+      {items.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          role="tab"
+          aria-selected={item.value === value}
+          className={`ngca-tab-p t-base-b${item.value === value ? " is-checked" : ""}`}
+          onClick={() => onChange(item.value)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- Bottom sheet (CD/SheetHeader + sheet) ----------
+   Slides up over the screen. The scrim or the close button calls onClose. */
+export function Sheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <div className="scrim is-entering" onClick={onClose} />
+      <section className="sheet is-entering" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="sheet__header">
+          <div className="sheet__handle" />
+          <div className="sheet__row">
+            <h2 className="t-h5">{title}</h2>
+            <button className="sheet__close" type="button" aria-label="Close" onClick={onClose}>
+              <Icon name="x" size={18} />
+            </button>
+          </div>
+        </div>
+        {children}
+      </section>
+    </>
+  );
+}
+
+/* ---------- DQ/Toast ----------
+   A short message pill near the bottom of the screen. The page decides when
+   to show and hide it (see Rewards for a 2.5 s timer). */
+export function Toast({
+  kind = "success",
+  top = false,
+  children,
+}: {
+  kind?: "success" | "error";
+  top?: boolean; // show at the top instead, e.g. while a bottom sheet is open
+  children: ReactNode;
+}) {
+  return (
+    <div className={`toast-host${top ? " toast-host--top" : ""}`}>
+      <div className={`toast${kind === "error" ? " toast--error" : ""}`} role="status">
+        <span className="toast__icon">
+          <Icon name={kind === "error" ? "x" : "check"} size={18} />
+        </span>
+        <span className="t-sm-b">{children}</span>
+      </div>
+    </div>
+  );
 }

@@ -9,6 +9,7 @@ import {
   type NewQuizQuestion,
   type QuizQuestionRow,
 } from "./lib/questions";
+import { findVoucher, type OwnedVoucher } from "./lib/rewards";
 import { getSupabaseClient } from "./lib/supabase";
 import {
   createUser,
@@ -34,6 +35,11 @@ export type AppOutletContext = {
   // Saves a finished quiz for the signed-in player (adds the points and +1 streak).
   // Returns their updated row, or null for a guest (no MSISDN, nowhere to save).
   onCompleteQuiz: (earned: number) => Promise<QuizUser | null>;
+  // Rewards shop (SIMULATION, kept in memory only): vouchers bought this
+  // session, and buying one. `player.points` above already has the points
+  // spent on vouchers taken off.
+  vouchers: OwnedVoucher[];
+  onBuyVoucher: (voucherId: string) => void;
 };
 
 function App() {
@@ -43,6 +49,11 @@ function App() {
   const [hasStarted, setHasStarted] = useState(false);
   const [msisdn, setMsisdn] = useState<MsisdnStatus>({ state: "loading" });
   const [player, setPlayer] = useState<PlayerStatus>({ state: "waiting" });
+  // Rewards shop (SIMULATION): nothing is saved to Supabase. Reloading the
+  // app empties both, so the vouchers are gone and the points show their
+  // saved Supabase total again.
+  const [vouchers, setVouchers] = useState<OwnedVoucher[]>([]);
+  const [spentPoints, setSpentPoints] = useState(0);
 
   // Asks Supabase whether this MSISDN is already a player, and records the answer.
   // `isCurrent` lets the caller ignore the answer if the screen has gone away.
@@ -153,7 +164,30 @@ function App() {
     if (player.state !== "registered") return null; // guests can't save progress
     const updated = await recordQuizCompletion(player.user.id, earned);
     setPlayer({ state: "registered", user: updated });
-    return updated;
+    // Supabase doesn't know about vouchers, so take this session's spending
+    // off the total shown on the results screen too
+    return { ...updated, points: updated.points - spentPoints };
+  }
+
+  // Rewards shop (SIMULATION): buys a voucher with Spark Points, in memory only.
+  // Throws (with a message for the player) if it can't be bought.
+  function buyVoucher(voucherId: string) {
+    const voucher = findVoucher(voucherId);
+    if (!voucher) throw new Error("That voucher isn't available.");
+    if (player.state !== "registered") {
+      throw new Error("Guests can't exchange points.");
+    }
+    if (vouchers.some((owned) => owned.voucherId === voucherId)) {
+      throw new Error("You already have this voucher."); // one of each voucher
+    }
+    if (player.user.points - spentPoints < voucher.cost) {
+      throw new Error("You don't have enough Spark Points yet.");
+    }
+    setSpentPoints((spent) => spent + voucher.cost);
+    setVouchers((list) => [
+      { voucherId, purchasedAt: new Date().toISOString() },
+      ...list, // newest first
+    ]);
   }
 
   // TESTING ONLY (Admin page): deletes every player in "quizusers", then
@@ -161,6 +195,8 @@ function App() {
   // us back into a "new" player who will be asked for a name next time.
   async function resetUsers() {
     const deleted = await deleteAllUsers();
+    setVouchers([]); // the shop simulation starts over too
+    setSpentPoints(0);
     if (msisdn.state === "captured") {
       await lookUpPlayer(msisdn.msisdn);
     }
@@ -171,6 +207,7 @@ function App() {
     if (player.state !== "registered") 
       return null; // guests can't save progress
     const reset = await clearPoints(player.user.id);
+    setSpentPoints(0); // points are 0 now, so there's no spending to take off
     if (msisdn.state === "captured") {
       await lookUpPlayer(msisdn.msisdn);
     }
@@ -188,9 +225,19 @@ function App() {
   }
 
   // What every page receives through the Outlet (see AppOutletContext)
+  // The player as every page sees it: their saved points minus what they've
+  // spent in the rewards shop this session (never below 0)
+  const shownPlayer: PlayerStatus =
+    player.state === "registered"
+      ? {
+          state: "registered",
+          user: { ...player.user, points: Math.max(0, player.user.points - spentPoints) },
+        }
+      : player;
+
   const context: AppOutletContext = {
     msisdn,
-    player,
+    player: shownPlayer,
     questions,
     isLoading,
     loadError,
@@ -199,6 +246,8 @@ function App() {
     onResetPoints: resetPoints,
     onResetDayCompleted: resetDayCompleted,
     onCompleteQuiz: completeQuiz,
+    vouchers,
+    onBuyVoucher: buyVoucher,
   };
 
   // Every screen sits inside the kit's ".app" frame: phone-width, full
