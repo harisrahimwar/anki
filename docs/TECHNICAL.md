@@ -1,7 +1,7 @@
 # Daily Quiz Mini App — Technical Documentation
 
 > **Living document.** Updated every time a feature is added or changed.
-> Last updated: **2026-12-08** — covers everything up to commit `b71d244` ("Added actual date and time functions") plus the `is_Dev` developer replay.
+> Last updated: **2026-12-09** — covers everything up to the `is_Dev` fix, plus the 15-second question timer.
 
 ## Contents
 
@@ -466,12 +466,15 @@ The quiz day runs from **midnight to midnight in Malaysia** (`Asia/Kuala_Lumpur`
 | `QUESTIONS_PER_ROUND` | `5` |
 | `shuffle(items)` | Fisher–Yates shuffle; returns a new array |
 | `buildRound(pool)` | Shuffles the question bank, takes 5, shuffles each question's options and remaps `answerIndex` ([§11](#11-game-logic)) |
-| `choose(optionIndex)` | Locks the answer (one tap per question, no separate "Check" step); adds 1 to `score` if correct and records right/wrong in `outcomes` (colours the progress segments) |
+| `choose(optionIndex)` | Locks the answer (one tap per question, no separate "Check" step); adds 1 to `score` if correct and records right/wrong in `outcomes` (colours the progress segments). Ignored once the question is answered or timed out |
+| Timer (effect) | `QUESTION_MS = 15_000`. While `isPlaying` (a question showing, not answered, not finished, not blocked) it sets a deadline and ticks every `TIMER_TICK_MS` (100 ms) into `msLeft`. At 0: `timedOut = true` and a `false` outcome (wrong). Restarts for each question (`index`); cleared when answered or the page closes |
+| `timedOut`, `msLeft` (state) | Whether the current question ran out of time, and the time left. `isAnswered` = an answer tapped **or** timed out. `next()` resets `timedOut` |
+| `formatSeconds(seconds)` | "0:15"-style text for the timer (the kit's format) |
 | `next()` | Moves to the next question. On the last question it calls `calculatePoints`, shows the results and calls `savePoints` |
 | `savePoints(earned)` | Calls `onCompleteQuiz` and sets `SaveStatus` (`saving` / `saved {points, streak}` / `guest` / `error`). Results text: "Saved! You now have N Spark Points and a N-day streak." An `AlreadyPlayedError` shows as the save error. |
 | `alreadyPlayed` (state) | Worked out once when the page opens: registered and `!canPlayToday` (so devs are never blocked). If true, the page shows only an EmptyState card "You've played today!" with "Back to home", so opening `/quiz` directly can't start a second round. (Checked once, so finishing today's quiz doesn't replace the results.) |
 | `resultTitle(score, total, name?)` | "Perfect score, {name}!" / "Brilliant, {name}!" / "Nice work, {name}!" / "Good try, {name}!" (no name for guests) |
-| Question UI | Kit's Quiz screen: shrink header with back to Home; **QuizTopBar** (5 progress segments: grey to-do, blue current, green/red answered; streak pill; the player's points chip, registered only; no timer yet); "QUESTION n OF 5 · CATEGORY"; question, with the **CategoryBackground** art for its category behind it; **AnswerTile**s A–D (tones default → correct / wrong / disabled). After a tap, the **FeedbackPanel** slides up: "Correct!" with a "+2 pts" chip and the category/difficulty, or "Not quite" with "The answer is X."; button "Continue" / "Got it" / "See results". |
+| Question UI | Kit's Quiz screen: shrink header with back to Home; **QuizTopBar** (Timer=On: 5 progress segments, grey to-do, blue current, green/red answered; streak pill; the player's points chip, registered only; then the 15-second timer bar and "0:15" text, red and pulsing in the last 5 s); "QUESTION n OF 5 · CATEGORY"; question, with the **CategoryBackground** art for its category behind it; **AnswerTile**s A–D (tones default → correct / wrong / disabled). After a tap or time running out, the **FeedbackPanel** slides up: "Correct!" (green) with a "+2 pts" chip and the category/difficulty, "Not quite" (red) or "Time's up!" (grey, timer icon) with "The answer is X."; button "Continue" / "Got it" / "See results". |
 | Results UI | Kit's **ResultsCard** (final state, no tally animation): navy band with title, total pts, "n of 5 correct" and the segments; **ScoreLine**s for the breakdown and total; save status line ("Try saving again" on error); buttons "See leaderboard" and "Back to home". **No "Play again"** (one quiz a day). |
 | Leaving | The back button throws away the current round; coming back starts a new one. (The kit's "leave quiz?" confirmation isn't built yet.) |
 
@@ -606,7 +609,11 @@ Follows the kit's Rewards screen (Q-60) and reward sheet (Q-61). **Simulation:**
 
 - The first tap locks the answer. All the options are then disabled and can't be changed (rule 2).
 - The correct answer shows green ✓, a wrong pick shows red ✗, and the other options fade.
-- **No timer yet** (rule 2: 15 seconds per question).
+- **15 seconds per question** (rule 2). The countdown starts when the question appears and stops when it's answered.
+  - It counts down to a fixed deadline (`Date.now() + 15 s`) and redraws every 100 ms, so it stays accurate on a slow phone and keeps running if the app goes to the background.
+  - The kit's timer bar shrinks from full to empty with "0:15 … 0:00"; in the **last 5 seconds** it turns red and pulses (`is-low`).
+  - **Time's up = wrong:** the question locks, the correct answer is shown, the segment turns red, it scores 0 points, and the grey "Time's up!" panel appears with a blue "Continue".
+  - Leaving the page (back button) stops the timer and throws the round away, as before.
 
 ### Spark Points (`calculatePoints`)
 
@@ -653,7 +660,7 @@ Examples: 5/5 = **20**, 4/5 = **13**, 0/5 = **5**.
 - **Type:** Montserrat 700 headings (`.t-h1`–`.t-h5`), Lato 400/700 body (`.t-lg-b`, `.t-base-b/-r`, `.t-sm-b/-r`, `.t-xs-b/-r`, `.t-xxs-b`); `.c-secondary` / `.c-tertiary` colours.
 - **"Playful 3D" look:** buttons, tiles and pills have a solid darker bottom edge (`box-shadow: 0 Npx 0`); `.dq-press` pushes them down on tap.
 - **Layout:** `.app` (max 480 px, full height, centred) holds one `.screen` at a time; `.screen__scroll` scrolls, the tab bar / pinned row / feedback panel stay fixed at the bottom.
-- **Kit parts not used yet** (features don't exist): timer, check-before-submit, other question types (multi-select, true/false, fill-in, match, order), points pop-ups and confetti, results tally animation and rank, streak sheet, friends, invite card, rewards filters and month groups, review screen, leaderboard filters, "leave quiz?" dialog, reduce-motion switch, profile pictures (`assets/avatars/`).
+- **Kit parts not used yet** (features don't exist): check-before-submit, other question types (multi-select, true/false, fill-in, match, order), points pop-ups and confetti, results tally animation and rank, streak sheet, friends, invite card, rewards filters and month groups, review screen, leaderboard filters, "leave quiz?" dialog, reduce-motion switch, profile pictures (`assets/avatars/`).
 - **Images:** the four start-page images from the old prototype stay in `src/assets/start/*.webp`.
 
 ---
@@ -709,7 +716,7 @@ npx tsc -b
 | 5 | No unique rule on `quizusers.msisdn` | Duplicate players are possible (for example, a double submit) | Add a unique rule in Supabase |
 | 6 | `msisdn` is numeric | Leading zeros are dropped | Change the column to `text` if the SDK can return numbers starting with 0 |
 | 7 | `idNumber` is assumed to be the MSISDN | It might be a different identifier | Confirm against the real `getUserInfo()` response |
-| 8 | Questions are checked in the browser | The correct answers are sent to the browser, so a player could see them | Do the scoring on the server (Edge Function) |
+| 8 | Questions are checked and timed in the browser | The correct answers are sent to the browser, so a player could see them; the 15-second timer runs there too, so it could be bypassed | Do the scoring and timing on the server (Edge Function): send questions one at a time and record when each was sent |
 | 9 | All 100+ questions load on start | Fine now; slower as the bank grows | Pick each round's questions on the server |
 | 11 | The rewards shop is a simulation | Vouchers and spent points live in memory: reloading clears the vouchers and shows the full Supabase points again. Finishing a quiz saves `saved points + earned` (spending isn't saved), and the leaderboard shows saved points | Store purchases in a Supabase table and deduct points there, ideally on the server |
 | 12 | The Start page has a test login | Anyone can log in as any player by typing their number | Remove `TestLogin` (and `App.testLogin`) before launch |
@@ -719,11 +726,11 @@ npx tsc -b
 
 ## 15. Game rules: implementation status
 
-Rules provided on 2026-11-30. Point values are "illustrative, subject to finalisation". Status as of **2026-12-08**.
+Rules provided on 2026-11-30. Point values are "illustrative, subject to finalisation". Status as of **2026-12-09**.
 
 **Key:** ✅ done · ✅ (app-side) done, but enforced in the browser (see [§14](#14-security-notes-and-known-limitations)) · ⚠️ partly done or simulated · ❌ not started
 
-**Summary (24 rules):** 11 done (4 of them app-side), 5 partly done or simulated, 8 not started.
+**Summary (24 rules):** 13 done (6 of them app-side), 5 partly done or simulated, 6 not started.
 
 ### 1. Daily participation
 
@@ -739,9 +746,9 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | Rule | Status | Notes |
 |---|---|---|
 | 4 options, 1 correct | ⚠️ Partly | 22 of the 100 questions in the bank have 2 options (True/False) |
-| 15 seconds per question | ❌ Not started | The kit's timer bar (QuizTopBar Timer=On) isn't wired up |
+| 15 seconds per question | ✅ (app-side) | Kit timer bar in the quiz top bar; red and pulsing in the last 5 seconds. Runs in the browser (limitation #8) |
 | Answers locked once submitted | ✅ | Tapping an answer locks it immediately |
-| Unanswered (timed out) = incorrect | ❌ Not started | Needs the timer |
+| Unanswered (timed out) = incorrect | ✅ (app-side) | Locks the question, shows "Time's up!" and the correct answer, red segment, 0 points |
 
 ### 3. Spark Points
 
@@ -809,3 +816,4 @@ Rules provided on 2026-11-30. Point values are "illustrative, subject to finalis
 | 2026-12-08 | — | Testing: "Log in with an MSISDN" form on the Start page (`App.testLogin`) |
 | 2026-12-08 | — | Daily rules on Malaysia time: `last_date_played` replaces `day_completed`; one quiz per day (Home, quiz page, save), calendar-day streak, "Play again" removed; `lib/time.ts`; Admin "Clear last played date" / "Set last played to yesterday" |
 | 2026-12-08 | — | `is_Dev` developer accounts can replay the daily quiz: loaded with the player, `canPlayToday()` on Home and the quiz page, save skips the once-a-day check (streak unchanged on a same-day replay); fixes the quiz page's "played today" block, which had stopped working for everyone |
+| 2026-12-09 | — | 15-second timer per question (kit QuizTopBar Timer=On; red in the last 5 s); time running out locks the question as wrong with the "Time's up!" feedback |

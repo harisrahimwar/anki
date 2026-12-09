@@ -18,6 +18,10 @@ import { canPlayToday } from "./lib/users";
 import type { QuizQuestionRow } from "./lib/questions";
 
 const QUESTIONS_PER_ROUND = 5;
+// Game rule 2: 15 seconds per question; no answer in time counts as wrong
+const QUESTION_MS = 15_000;
+const LOW_TIME_MS = 5_000; // the timer bar turns red and pulses from here
+const TIMER_TICK_MS = 100; // how often the countdown redraws
 const LETTERS = ["A", "B", "C", "D"];
 
 // Where saving this round's points has got to (shown on the results screen)
@@ -58,6 +62,10 @@ function Quiz() {
   const [questions, setQuestions] = useState<QuizQuestionRow[]>([]);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
+  // True when the current question ran out of time without an answer
+  const [timedOut, setTimedOut] = useState(false);
+  // Time left on the current question, in milliseconds
+  const [msLeft, setMsLeft] = useState(QUESTION_MS);
   const [score, setScore] = useState(0);
   // Right (true) or wrong (false) for each answered question, in order.
   // Only used to colour the progress segments.
@@ -73,7 +81,8 @@ function Quiz() {
   }, [pool, questions.length]);
 
   const current = questions[index];
-  const isAnswered = selected !== null;
+  // "Answered" = an answer was tapped OR time ran out; either way it's locked
+  const isAnswered = selected !== null || timedOut;
   const isLast = index === questions.length - 1;
   const isCorrect = isAnswered && selected === current?.answerIndex;
   const user = player.state === "registered" ? player.user : null;
@@ -81,6 +90,33 @@ function Quiz() {
   // (Checked once, not on every render, so finishing today's quiz doesn't
   // swap the results for this.)
   const [alreadyPlayed] = useState(() => user !== null && !canPlayToday(user));
+
+  // ---------- 15-second countdown for the current question ----------
+  // Starts when a question appears and stops once it's answered (or the page
+  // closes). It counts down to a fixed deadline from the clock, rather than
+  // subtracting per tick, so it stays accurate even if the phone is slow or
+  // the app is in the background: switching away doesn't pause the time.
+  const isPlaying = Boolean(current) && !isAnswered && !isFinished && !alreadyPlayed;
+  useEffect(() => {
+    if (!isPlaying) return;
+    const deadline = Date.now() + QUESTION_MS;
+    setMsLeft(QUESTION_MS);
+
+    const timer = setInterval(() => {
+      const left = deadline - Date.now();
+      if (left > 0) {
+        setMsLeft(left);
+        return;
+      }
+      // Time's up: lock the question and count it as wrong (no points)
+      clearInterval(timer);
+      setMsLeft(0);
+      setTimedOut(true);
+      setOutcomes((list) => [...list, false]);
+    }, TIMER_TICK_MS);
+
+    return () => clearInterval(timer); // answered, next question or page left
+  }, [isPlaying, index]); // a new question (index) starts a new countdown
 
   // Tapping an answer submits it straight away (answers are locked once chosen)
   function choose(optionIndex: number) {
@@ -123,6 +159,7 @@ function Quiz() {
     }
     setIndex((i) => i + 1);
     setSelected(null);
+    setTimedOut(false);
   }
 
   // One progress segment per question: green/red once answered,
@@ -239,12 +276,22 @@ function Quiz() {
   }
 
   // ---------- Question (kit's Quiz screen, multiple choice) ----------
+  // How this question went, for the feedback panel
+  const result: "correct" | "wrong" | "timeout" = timedOut
+    ? "timeout"
+    : isCorrect
+      ? "correct"
+      : "wrong";
+  const secondsLeft = Math.ceil(msLeft / 1000); // 15, 14 … 1, 0 (rounded up)
+  const isLow = !isAnswered && msLeft <= LOW_TIME_MS;
+
   return (
     <div className="screen screen--quiz">
       <PageHeader variant="shrink" title="Daily Quiz" backTo="/" />
 
-      {/* DQ/QuizTopBar (timer off): progress segments + streak and points */}
-      <div className="quiz-topbar">
+      {/* DQ/QuizTopBar (Timer=On): progress segments + streak and points, then
+          the countdown. "is-low" (last 5 s) turns it red and makes it pulse. */}
+      <div className={`quiz-topbar${isLow ? " is-low" : ""}`}>
         <div className="quiz-topbar__row">
           <div className="quiz-topbar__segments">
             {segments.map((state, i) => (
@@ -257,6 +304,16 @@ function Quiz() {
           </span>
           {/* The player's saved Spark Points total (registered players only) */}
           {user && <MultiplierChip type="points">{user.points}</MultiplierChip>}
+        </div>
+        <div className="quiz-topbar__timer">
+          <Icon name="timer" size={16} />
+          <div className="timer-track">
+            {/* The bar shrinks from full to empty as the time runs out */}
+            <div className="timer-fill" style={{ transform: `scaleX(${msLeft / QUESTION_MS})` }} />
+          </div>
+          <span className="timer-text t-sm-b" aria-label={`${secondsLeft} seconds left`}>
+            {formatSeconds(secondsLeft)}
+          </span>
         </div>
       </div>
 
@@ -303,32 +360,42 @@ function Quiz() {
         </div>
       </div>
 
-      {/* DQ/FeedbackPanel: slides up once an answer is chosen */}
+      {/* DQ/FeedbackPanel: slides up once the question is answered or times out */}
       {isAnswered && (
-        <section
-          className={`feedback feedback--${isCorrect ? "correct" : "wrong"} is-entering`}
-          role="status"
-          aria-live="polite"
-        >
+        <section className={`feedback feedback--${result} is-entering`} role="status" aria-live="polite">
           <div className="feedback__header">
             <span className="feedback__icon">
-              <Icon name={isCorrect ? "check" : "x"} size={20} />
+              <Icon name={result === "correct" ? "check" : result === "timeout" ? "timer" : "x"} size={20} />
             </span>
-            <h2 className="feedback__title t-h4">{isCorrect ? "Correct!" : "Not quite"}</h2>
-            {isCorrect && <MultiplierChip type="points">+{POINTS.perCorrect} pts</MultiplierChip>}
+            <h2 className="feedback__title t-h4">
+              {result === "correct" ? "Correct!" : result === "timeout" ? "Time's up!" : "Not quite"}
+            </h2>
+            {result === "correct" && (
+              <MultiplierChip type="points">+{POINTS.perCorrect} pts</MultiplierChip>
+            )}
           </div>
-          <p className={`feedback__msg ${isCorrect ? "t-sm-r" : "t-base-b"}`}>
-            {isCorrect
+          <p className={`feedback__msg ${result === "correct" ? "t-sm-r" : "t-base-b"}`}>
+            {result === "correct"
               ? `${current.category} · ${current.difficulty}`
               : `The answer is ${current.options[current.answerIndex]}.`}
           </p>
-          <Button3D variant={isCorrect ? "success" : "error"} onClick={next}>
-            {isLast ? "See results" : isCorrect ? "Continue" : "Got it"}
+          {/* Kit button colours: green after correct, red after wrong, blue after time's up */}
+          <Button3D
+            variant={result === "correct" ? "success" : result === "timeout" ? "primary" : "error"}
+            onClick={next}
+          >
+            {isLast ? "See results" : result === "wrong" ? "Got it" : "Continue"}
           </Button3D>
         </section>
       )}
     </div>
   );
+}
+
+// "0:15" from a number of seconds (the kit's timer text format)
+function formatSeconds(seconds: number) {
+  const s = Math.max(0, seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 // Results title, with the player's name when we know it (kit copy)
