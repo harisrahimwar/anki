@@ -12,7 +12,7 @@ import {
 } from "./components";
 import StreakWeek from "./StreakWeek";
 import { todayLabelInMalaysia } from "./lib/time";
-import { hasPlayedToday } from "./lib/users";
+import { canPlayToday } from "./lib/users";
 
 // Home page: shown after the start page (and the name prompt for new players).
 // Shows the player's name, Spark Points and streak from "quizusers",
@@ -32,8 +32,8 @@ function Home() {
   // A click handler can't display JSX it returns, so instead it flips
   // state, and the dialog below renders because of that state.
   function startQuiz() {
-    // "Today" is the Malaysia date (see lib/time.ts)
-    if (user && hasPlayedToday(user)) {
+    // "Today" is the Malaysia date (see lib/time.ts); devs may always replay
+    if (user && !canPlayToday(user)) {
       setShowDoneMessage(true);
       return;
     }

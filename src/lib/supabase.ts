@@ -43,6 +43,7 @@ type Database = {
           streak: number;
           created_at: string;
           last_date_played: string | null; // "YYYY-MM-DD" (Malaysia date) of their last completed quiz; null = never
+          is_Dev: boolean; // true if this is a developer account (for testing)
         };
         Insert: {
           id?: number;
@@ -52,6 +53,7 @@ type Database = {
           streak?: number; // defaults to 0 in Supabase
           created_at?: string;
           last_date_played?: string | null; // null (never played) by default
+          is_Dev?: boolean; // false by default
         };
         Update: {
           id?: number;
@@ -61,6 +63,7 @@ type Database = {
           streak?: number;
           created_at?: string;
           last_date_played?: string | null;
+          is_Dev?: boolean;
         };
         Relationships: [];
       };

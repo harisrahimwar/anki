@@ -14,7 +14,7 @@ import {
 } from "./components";
 import { Icon } from "./icons";
 import { calculatePoints, POINTS, type PointsAward } from "./lib/points";
-import { hasPlayedToday } from "./lib/users";
+import { canPlayToday } from "./lib/users";
 import type { QuizQuestionRow } from "./lib/questions";
 
 const QUESTIONS_PER_ROUND = 5;
@@ -77,9 +77,10 @@ function Quiz() {
   const isLast = index === questions.length - 1;
   const isCorrect = isAnswered && selected === current?.answerIndex;
   const user = player.state === "registered" ? player.user : null;
-  // Once a day: decided when the page opens. (Checked once, not on every
-  // render, so finishing today's quiz doesn't swap the results for this.)
-  const [alreadyPlayed] = useState(() => user !== null && hasPlayedToday(user));
+  // Once a day (devs excepted, see canPlayToday): decided when the page opens.
+  // (Checked once, not on every render, so finishing today's quiz doesn't
+  // swap the results for this.)
+  const [alreadyPlayed] = useState(() => user !== null && !canPlayToday(user));
 
   // Tapping an answer submits it straight away (answers are locked once chosen)
   function choose(optionIndex: number) {

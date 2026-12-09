@@ -260,6 +260,7 @@ function Admin() {
           </div>
           <p className="t-sm-b">
             Last played: {user?.last_date_played ?? "never"} · Today (Malaysia): {todayInMalaysia()}
+            {" · "}Developer (is_Dev): {user?.is_Dev ? "yes, can replay" : "no"}
           </p>
           {resetMessage && <p className="t-sm-r" role="status">{resetMessage}</p>}
         </section>

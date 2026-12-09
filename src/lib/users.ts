@@ -10,16 +10,24 @@ export type QuizUser = {
   streak: number;
   created_at: string;
   last_date_played: string | null; // Malaysia date of the last completed quiz, "YYYY-MM-DD"; null = never
+  is_Dev: boolean; // developer account: may play more than once a day (testing)
 };
 
 // Columns we read back from Supabase (kept in one place so every query matches)
-export const USER_COLUMNS = "id, msisdn, name, points, streak, created_at, last_date_played";
+export const USER_COLUMNS = "id, msisdn, name, points, streak, created_at, last_date_played, is_Dev";
 
 // ---------- Daily rules (Malaysia time) ----------
 
 // Has this player already completed today's quiz (today in Malaysia)?
 export function hasPlayedToday(user: QuizUser): boolean {
   return user.last_date_played === todayInMalaysia();
+}
+
+// Can this player start a quiz today? Yes if they haven't played today in
+// Malaysia, or if they're a developer account (is_Dev), who may replay any
+// number of times for testing. Home and the quiz page both use this.
+export function canPlayToday(user: QuizUser): boolean {
+  return user.is_Dev || !hasPlayedToday(user);
 }
 
 // The streak as it stands right now. The saved `streak` is only still alive if
@@ -86,6 +94,8 @@ export async function createUser(msisdn: string, name: string): Promise<QuizUser
 //   last_date_played -> today (Malaysia)
 // Only one completion per Malaysia day is allowed: if they've already played
 // today it saves nothing and throws AlreadyPlayedError.
+// Developer accounts (is_Dev) skip that rule; a replay on the same day adds
+// the points but leaves the streak as it is (it already counts today).
 export async function recordQuizCompletion(
   userId: number,
   earned: number,
@@ -97,24 +107,34 @@ export async function recordQuizCompletion(
   // 1) Read the latest values (not the app's copy, which could be out of date)
   const { data: latest, error: readError } = await client
     .from("quizusers")
-    .select("points, streak, last_date_played")
+    .select("points, streak, last_date_played, is_Dev")
     .eq("id", userId)
     .single();
   if (readError) throw readError;
-  if (latest.last_date_played === today) throw new AlreadyPlayedError();
+  const isDev = latest.is_Dev;
+  if (latest.last_date_played === today && !isDev) throw new AlreadyPlayedError();
 
-  // 2) Save everything in ONE update. The extra filter only matches the row if
-  //    it still hasn't been played today, so if two saves race (say, two tabs),
-  //    only the first one updates and the second gets no row back.
-  const { data, error } = await client
+  // New streak: unchanged if today already counted (only possible for devs),
+  // +1 if they last played yesterday, otherwise restart at 1
+  const streak =
+    latest.last_date_played === today
+      ? latest.streak
+      : latest.last_date_played === yesterday
+        ? latest.streak + 1
+        : 1;
+
+  // 2) Save everything in ONE update
+  let update = client
     .from("quizusers")
-    .update({
-      points: latest.points + earned,
-      streak: latest.last_date_played === yesterday ? latest.streak + 1 : 1,
-      last_date_played: today,
-    })
-    .eq("id", userId) // only this player's row
-    .or(`last_date_played.is.null,last_date_played.neq.${today}`) // not played today
+    .update({ points: latest.points + earned, streak, last_date_played: today })
+    .eq("id", userId); // only this player's row
+  // For everyone but devs, an extra filter only matches the row if it still
+  // hasn't been played today, so if two saves race (say, two tabs), only the
+  // first one updates and the second gets no row back.
+  if (!isDev) {
+    update = update.or(`last_date_played.is.null,last_date_played.neq.${today}`);
+  }
+  const { data, error } = await update
     .select(USER_COLUMNS)
     .maybeSingle()
     .returns<QuizUser | null>();
